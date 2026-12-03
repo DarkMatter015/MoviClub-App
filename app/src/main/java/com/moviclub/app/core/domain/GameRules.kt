@@ -7,4 +7,7 @@ object GameRules {
 
     const val MINIMUM_WORKOUT_SECONDS = 5 * 60L
     const val DEBUG_MINIMUM_WORKOUT_SECONDS = 60L
+
+    /** XP (pontos acumulados na modalidade) necessário para cada nível. */
+    const val XP_PER_LEVEL = 500L
 }
