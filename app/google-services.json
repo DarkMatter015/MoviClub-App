@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "828246324600",
+    "project_id": "moviclubapp-d73f0",
+    "storage_bucket": "moviclubapp-d73f0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:828246324600:android:e3f4dbf8dce709a4bf848d",
+        "android_client_info": {
+          "package_name": "com.moviclub.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDt8KSUdHkmapUn_wjHQnpyES8MPw9iicc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -11,6 +11,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.features.auth.SplashRoute
+import com.moviclub.app.features.auth.authGraph
 import com.moviclub.app.features.home.HomeView
 import com.moviclub.app.features.profile.ProfileView
 import com.moviclub.app.features.social.SocialView
@@ -21,7 +23,19 @@ import com.moviclub.app.features.workout.WorkoutActiveView
 fun MoviClubApp() {
     val navController = rememberNavController()
     MoviClubAppScaffold(navController = navController) { modifier ->
-        NavHost(navController = navController, startDestination = BottomNavItem.HOME.route, modifier = modifier) {
+        NavHost(
+            navController = navController,
+            startDestination = SplashRoute,
+            modifier = modifier
+        ) {
+            authGraph(
+                onNavigateToHome = {
+                    navController.navigate(BottomNavItem.HOME.route) {
+                        popUpTo(SplashRoute) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
             composable(BottomNavItem.HOME.route) {
                 HomeView(
                     onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
@@ -38,7 +52,7 @@ fun MoviClubApp() {
                 arguments = listOf(navArgument("modality") { type = NavType.StringType })
             ) { entry ->
                 val modalityName = entry.arguments?.getString("modality")
-                val modality = Modality.values().firstOrNull { it.name == modalityName }
+                val modality = Modality.entries.firstOrNull { it.name == modalityName }
                     ?: error("Unknown workout modality: $modalityName")
                 var paused by remember { mutableStateOf(false) }
                 WorkoutActiveView(
