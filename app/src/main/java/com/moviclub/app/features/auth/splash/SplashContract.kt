@@ -13,5 +13,7 @@ sealed interface SplashAction {
 }
 
 sealed interface SplashEffect {
+    data object NavigateToLogin : SplashEffect
     data object NavigateToHome : SplashEffect
+    data object NavigateToOnboarding : SplashEffect
 }

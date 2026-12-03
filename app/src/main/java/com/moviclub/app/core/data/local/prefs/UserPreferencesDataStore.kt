@@ -1,0 +1,90 @@
+package com.moviclub.app.core.data.local.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "moviclub_preferences"
+)
+
+@Singleton
+class UserPreferencesDataStore @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val dataStore: DataStore<Preferences> = context.userPreferencesDataStore
+
+    val activeUid: Flow<String?> = dataStore.data.map { prefs -> prefs[ACTIVE_UID] }
+
+    val sensorSensitivity: Flow<String> = dataStore.data.map { prefs ->
+        prefs[SENSOR_SENSITIVITY] ?: DEFAULT_SENSOR_SENSITIVITY
+    }
+
+    val keepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEEP_SCREEN_ON] ?: true
+    }
+
+    val workoutFeedbackHaptics: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[WORKOUT_FEEDBACK_HAPTICS] ?: true
+    }
+
+    val notifyStreakReminder: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[NOTIFY_STREAK_REMINDER] ?: true
+    }
+
+    val notifyRankingAlerts: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[NOTIFY_RANKING_ALERTS] ?: true
+    }
+
+    val lastSocialSyncMillis: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[LAST_SOCIAL_SYNC_MILLIS] ?: 0L
+    }
+
+    val lastWorkoutSyncMillis: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[LAST_WORKOUT_SYNC_MILLIS] ?: 0L
+    }
+
+    suspend fun getActiveUid(): String? = activeUid.first()
+
+    suspend fun setActiveUid(uid: String?) {
+        dataStore.edit { prefs ->
+            if (uid.isNullOrBlank()) {
+                prefs.remove(ACTIVE_UID)
+            } else {
+                prefs[ACTIVE_UID] = uid
+            }
+        }
+    }
+
+    suspend fun clearSessionData() {
+        dataStore.edit { prefs ->
+            prefs.remove(ACTIVE_UID)
+            prefs.remove(LAST_SOCIAL_SYNC_MILLIS)
+            prefs.remove(LAST_WORKOUT_SYNC_MILLIS)
+        }
+    }
+
+    private companion object {
+        const val DEFAULT_SENSOR_SENSITIVITY = "STANDARD"
+
+        val ACTIVE_UID = stringPreferencesKey("active_uid")
+        val SENSOR_SENSITIVITY = stringPreferencesKey("sensor_sensitivity")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val WORKOUT_FEEDBACK_HAPTICS = booleanPreferencesKey("workout_feedback_haptics")
+        val NOTIFY_STREAK_REMINDER = booleanPreferencesKey("notify_streak_reminder")
+        val NOTIFY_RANKING_ALERTS = booleanPreferencesKey("notify_ranking_alerts")
+        val LAST_SOCIAL_SYNC_MILLIS = longPreferencesKey("last_social_sync_millis")
+        val LAST_WORKOUT_SYNC_MILLIS = longPreferencesKey("last_workout_sync_millis")
+    }
+}

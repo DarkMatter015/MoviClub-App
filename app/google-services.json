@@ -12,7 +12,20 @@
           "package_name": "com.moviclub.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "828246324600-dgn7dsovkurcccti7gg17c3ha34202v6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.moviclub.app",
+            "certificate_hash": "7c8f47d58a96c1df60062846eca657328f4ecf50"
+          }
+        },
+        {
+          "client_id": "828246324600-8b0e46surk319tkhaqgqkbmveqrbr3u3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDt8KSUdHkmapUn_wjHQnpyES8MPw9iicc"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "828246324600-8b0e46surk319tkhaqgqkbmveqrbr3u3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
