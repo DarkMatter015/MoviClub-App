@@ -1,84 +1,147 @@
-# Requisitos e Especificação Técnica
+# Requisitos e Especificação Técnica — MoviClub
 
-## 2. Requisitos Funcionais e Não Funcionais (Especificação Final)
+> **Escopo & Viabilidade (1–2 semanas):** Toda a arquitetura foi desenhada com **custo zero** (plano gratuito **Firebase Spark**, sem Cloud Functions nem servidor próprio, mapas open-source via **OpenStreetMap / OSMDroid** e notificações **100% locais via WorkManager**).
+
+---
+
+## 1. Requisitos Funcionais e Não Funcionais (Especificação Final)
 
 ### Requisitos Funcionais (RF)
 
-*   **RF01 – Autenticação via Google:** Permitir acesso exclusivo por meio de conta Google (via Credential Manager + Firebase Auth), seguindo a premissa de login social único e vinculando o usuário a um uid único no sistema.
-*   **RF02 – Tela Inicial (Dashboard):** Exibir atalho principal para iniciar gravação de treino, resumo diário, timeline de treinos da semana, progresso da meta semanal, contador de sequência de dias (streak), card de liga/posição atual no ranking e navegação para as demais áreas.
-*   **RF03 – Gravação e Monitoramento de Treino:** Permitir selecionar a modalidade (Caminhada, Corrida ou Academia), adicionar descrição do treino, configurar e visualizar leituras de sensores em tempo real, controlar a sessão (iniciar, pausar, retomar, finalizar) e visualizar o trajeto com pontos marcados no mapa nas modalidades externas.
-*   **RF04 – Armazenamento Offline-First e Fila de Sincronização:** Salvar localmente no dispositivo os dados consolidados da sessão (métricas de sensores, pontos de GPS, usuário e data/hora) e gerenciar uma fila automática de envio para o Firebase Cloud Firestore, indicando visualmente sessões pendentes de sincronização.
-*   **RF05 – Pontuação, Nota do Perfil e Gamificação:** Calcular a pontuação de cada sessão aplicando pesos diferenciados por modalidade, atualizar a sequência de dias (streak) e o progresso das metas semanais, manter histórico de atividades e recalcular a nota/média contínua do perfil com base na frequência e intensidade dos treinos.
-*   **RF06 – Rankings Mensais e Ligas:** Apresentar listagem de classificação individual com alternância entre Global, Amigos e Ligas. Consolidar a somatória mensal com histórico preservado e zeragem automática a cada virada de mês, mantendo intacta a pontuação média do perfil.
-*   **RF07 – Amigos e Grupos de Classificação:** Listar amigos cadastrados no app, permitir adicionar amigos (via busca por @username/código ou link de convite) e criar ou participar de grupos personalizados de ranking — tanto privados (amigos) quanto abertos a outros usuários online.
-*   **RF08 – Menu e Configurações:** Centralizar edição de perfil, preferências de treino e metas semanais, notificações (lembretes de streak e ranking), calibração/status dos sensores, ajuda/sobre e logout.
+* **RF01 – Autenticação via Google:** Permitir acesso exclusivo por meio de conta Google (via Credential Manager + Firebase Auth), vinculando o usuário a um `uid` único no sistema e restaurando perfil, histórico recente, amigos e grupos ao logar em outro dispositivo.
+* **RF02 – Tela Inicial (Dashboard):** Exibir atalho principal para iniciar gravação de treino, resumo diário, timeline de treinos da semana (`S T Q Q S S D`), progresso da meta semanal, contador de sequência de dias (*streak*), card de liga/posição calculada no ranking, faixa de amigos que treinaram hoje, último treino e status de sincronização offline.
+* **RF03 – Gravação e Monitoramento de Treino:** Permitir selecionar a modalidade (`Caminhada`, `Corrida` ou `Academia`), adicionar descrição do treino no pós-treino, configurar/visualizar leituras de sensores em tempo real, controlar a sessão (iniciar, pausar, retomar, minimizar, finalizar com proteção contra toque acidental) e visualizar o trajeto com polilinha sobre mapa **OpenStreetMap (OSMDroid)** nas modalidades externas.
+* **RF04 – Armazenamento Offline-First e Fila de Sincronização:** Salvar localmente no dispositivo (Room) os dados consolidados da sessão (métricas de sensores, polilinha GPS, usuário e data/hora) e gerenciar uma fila automática de envio para o Cloud Firestore (WorkManager), indicando visualmente sessões pendentes. **Edição e exclusão de treinos são permitidas apenas enquanto o treino ainda não foi sincronizado (`syncStatus != SYNCED`)**; após sincronizado, o registro torna-se imutável no dispositivo e na nuvem.
+* **RF05 – Pontuação, Nota do Perfil e Gamificação:** Calcular a pontuação de cada sessão aplicando pesos diferenciados por modalidade, evoluir XP/Nível por modalidade, atualizar a sequência de dias (*streak*) e o progresso das metas semanais (com bônus idempotente de `+100 pts`), manter histórico de atividades e recalcular a Nota do Perfil (0 a 100) com base nos últimos 30 dias.
+* **RF06 – Rankings Mensais, Ligas e Cálculo Exato de Posição:** Apresentar listagem de classificação individual com alternância entre `Minha Liga`, `Amigos` e `Global`, calculando a posição real do usuário em todos os escopos (inclusive fora do Top 50 e nos meses anteriores via `count()` do Firestore). Consolidar a somatória mensal com histórico preservado e zeragem automática a cada virada de mês (`YYYY-MM`), mantendo intacta a Nota do Perfil.
+* **RF07 – Amigos e Grupos de Classificação:** Listar amigos cadastrados no app, permitir adicionar/remover amigos (busca por `@username` e compartilhamento de convite em texto via *Android Share Sheet*) e criar ou participar de grupos personalizados de ranking — privados (via código de 6 caracteres) ou públicos. **Ao entrar em um grupo, o membro sempre inicia com `0 pts` naquele grupo** (apenas treinos concluídos e sincronizados após a entrada pontuam no grupo).
+* **RF08 – Menu, Configurações e Notificações Locais:** Centralizar edição de perfil, preferências de treino e metas semanais, notificações **locais** (lembrete diário de *streak* e avisos locais de liga/meta/fechamento de mês via WorkManager), calibração/diagnóstico dos sensores, central de fila offline, ajuda/sobre e logout seguro.
 
 ### Requisitos Não Funcionais (RNF)
 
-*   **RNF01 – Plataforma e Stack:** Aplicativo nativo Android desenvolvido em Kotlin com Jetpack Compose (Material 3), persistência local via Room e backend em Firebase (Auth + Cloud Firestore).
-*   **RNF02 – Execução em Segundo Plano:** A captura de acelerômetro e GPS deve rodar em um Foreground Service com notificação persistente, impedindo que o Android interrompa o treino com a tela bloqueada.
-*   **RNF03 – Eficiência de Dados e Bateria:** Leituras brutas de sensores devem ser agregadas em janelas temporais antes de persistir na nuvem, evitando exceder o limite de 1 MB por documento no Firestore e reduzindo consumo de bateria/rede.
-*   **RNF04 – Idempotência na Sincronização:** Cada sessão gerada offline deve possuir um identificador único (UUID) criado no cliente, garantindo que reenvios após quedas de conexão nunca dupliquem treinos ou pontos.
-*   **RNF05 – Permissões e Transparência:** Solicitar permissões em tempo de execução (ACCESS_FINE_LOCATION, ACTIVITY_RECOGNITION e POST_NOTIFICATIONS) com explicação clara antes do pedido, degradando graciosamente caso o usuário negue GPS (permitindo gravar apenas com acelerômetro).
+* **RNF01 – Plataforma, Stack e Custo Zero:** Aplicativo nativo Android em Kotlin com Jetpack Compose (Material 3), persistência local via Room + Preferences DataStore, WorkManager, Hilt, Firebase Auth + Cloud Firestore (plano gratuito Spark), mapas open-source via **OpenStreetMap (`osmdroid-android`)**, carregamento de imagens via **Coil Compose** e gráficos nativos em **Compose Canvas**.
+* **RNF02 – Execução em Segundo Plano:** A captura de acelerômetro, passos e GPS deve rodar em um `ForegroundService` (`foregroundServiceType="location|health"`) com notificação persistente (incluindo ação de Pausar/Retomar e toque para voltar à gravação), impedindo que o Android interrompa o treino com a tela bloqueada.
+* **RNF03 – Eficiência de Dados e Bateria:** Leituras brutas de sensores devem ser agregadas em janelas de `5s` e coordenadas GPS compactadas em *Google Encoded Polyline* antes de persistir na nuvem, mantendo cada documento em ~15–25 KB (muito abaixo do limite de 1 MB do Firestore).
+* **RNF04 – Idempotência e Imutabilidade na Sincronização:** Cada sessão gerada offline possui `workoutId = UUID.randomUUID()` criado no cliente. Reenvios após quedas de conexão nunca duplicam treinos, pontos ou bônus semanal. Após `SYNCED`, o documento remoto em `workouts/{workoutId}` é imutável (sem edição/exclusão remota).
+* **RNF05 – Permissões e Transparência:** Solicitar permissões em tempo de execução (`ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION`, `ACTIVITY_RECOGNITION` e `POST_NOTIFICATIONS` no Android 13+) com explicação clara antes do pedido, degradando graciosamente caso o usuário negue GPS (gravando apenas com acelerômetro/passos e distância zerada).
+* **RNF06 – Experiência Visual Leve e Consistente:** Tema **claro único (Light Mode)** inspirado no *Nike Run Club*: fundo limpo `#FAFAFA`, cards suaves `#FFFFFF`, tipografia editorial de alto contraste e números tabulares em `JetBrains Mono` em todas as telas, incluindo a gravação ativa.
 
-## 3. Lógica de Monitoramento, Sensores e Pontuação
+---
 
-### Captura e Tratamento de Sensores
+## 2. Lógica de Monitoramento, Sensores, GPS e Mapas
 
-Para manter a implementação enxuta, confiável e com bom rendimento acadêmico, vale separar a coleta em três fontes do Android:
+### Captura e Tratamento de Sensores (`core/hardware`)
 
-*   **Movimento (Acelerômetro):** Usar `Sensor.TYPE_LINEAR_ACCELERATION` (que já remove a gravidade $9{,}8\text{ m/s}^2$ via fusão do sistema, com fallback para `TYPE_ACCELEROMETER` + filtro passa-alta caso o aparelho não possua giroscópio). Em cada amostra, calcula-se a magnitude do vetor:
+* **Movimento (Acelerômetro):**
+  * Priorizar `Sensor.TYPE_LINEAR_ACCELERATION` (já remove gravidade $9{,}8\text{ m/s}^2$).
+  * **Fallback:** Se indisponível no aparelho, usar `Sensor.TYPE_ACCELEROMETER` com filtro passa-alta (`alpha = 0.8f`) para isolar a gravidade.
+  * Em cada amostra, calcular a magnitude do vetor:
     $$a = \sqrt{x^2 + y^2 + z^2}$$
-    Em vez de gravar 50 leituras por segundo, acumule os valores em janelas de 5 segundos e calcule a média de intensidade da janela. Isso gera apenas 12 pontos por minuto — leve o suficiente para gerar gráficos na tela e salvar no banco.
-*   **Passos:** Priorizar `Sensor.TYPE_STEP_DETECTOR` (dispara um evento a cada passo real com baixíssimo consumo de bateria). Caso o dispositivo/emulador não tenha o sensor de hardware, usar detecção de picos na magnitude $a$ (cruzamento de limiar + intervalo mínimo de 300ms entre passos).
-*   **GPS e Pontos Marcados:** Usar `FusedLocationProviderClient` apenas em Caminhada e Corrida, configurado com `Priority.PRIORITY_HIGH_ACCURACY`, intervalo de 3000ms e deslocamento mínimo de 5m (`setMinUpdateDistanceMeters(5f)`). Descarte pontos com `accuracy > 25f` para evitar "zigue-zagues" falsos no mapa. Na modalidade Academia, o GPS permanece desligado.
+  * Agregar amostras em **janelas de `5` segundos** (12 amostras/min), gravando a média da magnitude da janela. **Janelas durante `PAUSED` não são gravadas** e não entram no cálculo de `avgIntensity`.
+* **Passos:**
+  * Priorizar `Sensor.TYPE_STEP_DETECTOR` (baixo consumo).
+  * **Fallback:** Detecção de picos na magnitude $a$ quando $a > \text{stepThreshold}$ (`STANDARD = 1.8f`, `HIGH = 1.2f`) respeitando intervalo mínimo de `300ms` entre passos consecutivos.
+* **GPS, Distância e Mapa OpenStreetMap (Custo Zero):**
+  * **Coleta de localização:** Usar `FusedLocationProviderClient` (gratuito via Google Play Services no dispositivo, sem chave de API nem cobrança) com `Priority.PRIORITY_HIGH_ACCURACY`, intervalo de `3000ms` e deslocamento mínimo de `5m`. Na modalidade `GYM`, o GPS permanece totalmente desligado.
+  * **Filtros de qualidade:** Descartar leituras com `accuracy > 25f` metros e descartar saltos irreais entre pontos consecutivos com velocidade estimada `> 12.0 m/s` (~43 km/h).
+  * **Cálculo de distância:** Somar `Location.distanceBetween(...)` (ou fórmula de Haversine) entre pontos válidos consecutivos enquanto o estado for `RECORDING`.
+  * **Renderização de Mapa:** Usar **OpenStreetMap via `osmdroid-android`** integrado ao Compose por `AndroidView` (com `userAgentValue = BuildConfig.APPLICATION_ID` configurado na inicialização). O `osmdroid` faz cache automático de *tiles* localmente; caso o usuário esteja 100% offline em área sem *tiles* em cache, a tela exibe o trajeto sobre o canvas limpo da polilinha sem erro nem bloqueio.
 
-### Regras de Pontuação por Modalidade e Gamificação
+---
 
-Para que quem faz musculação possa competir de forma justa com corredores, cada modalidade usa um multiplicador de peso ($W$) e métricas compatíveis:
+## 3. Regras de Pontuação e Gamificação (Fórmulas Definitivas)
 
-| Modalidade | Sensores Ativos | Peso (W) | Base do Cálculo da Sessão |
-| :--- | :--- | :--- | :--- |
-| **Caminhada** | GPS + Passos + Acelerômetro | 1.0 | Duração ativa + distância percorrida + passos |
-| **Academia** | Acelerômetro + Timer Ativo | 1.3 | Duração ativa + índice de intensidade de movimento |
-| **Corrida** | GPS + Passos + Acelerômetro | 1.6 | Duração ativa + distância percorrida + cadência/intensidade |
+Todas as constantes abaixo ficam centralizadas em `core/domain/GameRules.kt`.
 
-Uma fórmula simples, transparente e fácil de defender na banca é:
+### 3.1 Multiplicadores e Pontuação da Sessão
+
+| Modalidade | Enum | Sensores Ativos | Peso ($W$) | Distância Pontua? |
+| :--- | :--- | :--- | :---: | :---: |
+| **Caminhada** | `WALKING` | GPS + Passos + Acelerômetro | `1.0` | Sim |
+| **Academia** | `GYM` | Acelerômetro + Timer Ativo | `1.3` | Não (`DistKm = 0`) |
+| **Corrida** | `RUNNING` | GPS + Passos + Acelerômetro | `1.6` | Sim |
+
 $$\text{Pontos} = \text{round}\Big(\big(\text{MinAtivos} \times 10 + \text{DistKm} \times 25 + \text{IntensidadeMédia} \times 5\big) \times W\Big)$$
-(Na modalidade Academia, $\text{DistKm} = 0$, mas o peso $1{,}3$ somado à duração ativa e à intensidade média das séries equilibra a pontuação sem exigir deslocamento).
 
-*   **Validação mínima:** Apenas treinos com duração $\ge 5\text{ min}$ (ou $\ge 1\text{ min}$ em modo debug para apresentação) contabilizam para streak, metas e ranking.
-*   **Sequência de Dias (Streak):** Armazene `lastWorkoutDate` (formato YYYY-MM-DD no fuso local). Ao concluir um treino: se a data for igual à última, mantém o streak; se for o dia seguinte, incrementa +1; se passou mais de 1 dia, reinicia para 1.
-*   **Metas Semanais:** Meta padrão configurável (ex.: 3 treinos ou 500 pontos de segunda a domingo). Ao atingir 100%, o usuário ganha um bônus fixo (ex.: +100 pts) no ranking mensal.
-*   **Ligas e Nota do Perfil:**
-    *   **Ligas Mensais:** Faixas automáticas pela soma do mês (ex.: Bronze 0–499, Prata 500–1499, Ouro 1500–2999, Diamante 3000+).
-    *   **Nota do Perfil (0 a 100):** Média ponderada simples da constância nos últimos 30 dias — por exemplo, combinando percentual de dias ativos no mês (60%) e média de pontos por treino frente a um teto de referência (40%). Assim, mesmo quando o ranking mensal zera, o perfil reflete o histórico real do atleta.
+* **Passos (`steps`):** São métrica informativa de telemetria (exibidos na gravação, histórico e detalhe), **não** entram como termo adicional na fórmula para evitar dupla contagem com distância e intensidade.
+* **Validação mínima de duração (`activeDurationSec`):**
+  * Build **Release:** $\ge 300\text{s}$ (`5 min`).
+  * Build **Debug (`BuildConfig.DEBUG`):** $\ge 60\text{s}$ (`1 min`, para testes e apresentação).
+  * Treinos encerrados abaixo do mínimo não pontuam, não contam para *streak*/metas e são descartados.
 
-## 4. Arquitetura Offline-First e Regras de Sincronização
+### 3.2 Sequência de Dias (*Streak*)
 
-Para não depender de servidores próprios nem do plano pago (Blaze) do Firebase Cloud Functions, a arquitetura abaixo resolve offline-first, fila confiável e reset mensal automático usando apenas Room + WorkManager + Firestore.
+* Armazena `lastWorkoutDate` no formato `"YYYY-MM-DD"` (fuso local do dispositivo).
+* Ao concluir um treino válido:
+  * `lastWorkoutDate == today` → mantém `currentStreak`.
+  * `lastWorkoutDate == today - 1 dia` → `currentStreak += 1`.
+  * `lastWorkoutDate == null` ou diferença `> 1 dia` → `currentStreak = 1`.
+  * `bestStreak = max(bestStreak, currentStreak)`.
+* **Regra de exibição (Streak Efetivo):** Ao exibir o *streak* na UI (`Home`, `Perfil`, `Amigos`), se `lastWorkoutDate` for anterior a ontem (`< today - 1`), exibir **`0`** (sem precisar gravar no banco antes do próximo treino).
+
+### 3.3 Metas Semanais e Bônus (`+100 pts`)
+
+* Ciclo semanal: **Segunda a Domingo** identificado pela chave ISO `weekKey` (`"YYYY-Www"`, ex.: `"2026-W49"`).
+* Opções configuráveis pelo usuário:
+  * **Por número de treinos (`WORKOUTS_COUNT`):** presets `2`, `3` *(padrão)*, `4`, `5`, `6`, `7` treinos/semana.
+  * **Por pontos (`POINTS`):** presets `300`, `500` *(padrão)*, `800`, `1000`, `1500` pontos/semana.
+* **Regra do Bônus Semanal (`WEEKLY_GOAL_BONUS_POINTS = 100`):**
+  * Concedido **no máximo 1 vez por `weekKey`**, controlado pelo campo `lastWeeklyBonusWeekKey` no perfil e registrado em `workout.weeklyBonusAwarded` (`0` ou `100`) no treino que completou a meta.
+  * Alterar a meta no meio da semana **não** concede um segundo bônus se `lastWeeklyBonusWeekKey == currentWeekKey`.
+  * Se uma semana cruzar dois meses (ex.: 30/11 a 06/12), o bônus é creditado no `monthKey` do treino que atingiu 100% da meta.
+  * O bônus soma em: **Ranking Mensal**, **Histórico Mensal**, **Rankings de Grupos** e **Pontos Totais do Perfil**. **Não** soma em XP de modalidade (mantendo a evolução por categoria justa).
+
+### 3.4 XP e Níveis por Modalidade
+
+* Cada modalidade (`WALKING`, `GYM`, `RUNNING`) começa no **Nível 1** com `0 XP`.
+* Ao concluir um treino válido, soma-se `workout.points` ao `xp` daquela modalidade.
+* **Fórmula linear (simples e transparente):**
+  * `XP_PER_LEVEL = 500L`
+  * `level = (xp / 500L).toInt() + 1`
+  * `currentLevelXp = xp % 500L` (progresso da barra: `currentLevelXp / 500f`).
+
+### 3.5 Ligas Mensais
+
+Faixas automáticas baseadas na soma de pontos do mês vigente (`YYYY-MM`):
+
+| Liga | Enum | Faixa de Pontos no Mês |
+| :--- | :--- | :--- |
+| **Bronze** | `BRONZE` | `0` – `499` |
+| **Prata** | `SILVER` | `500` – `1.499` |
+| **Ouro** | `GOLD` | `1.500` – `2.999` |
+| **Diamante** | `DIAMOND` | `3.000+` |
+
+### 3.6 Nota do Perfil (0 a 100 — Fórmula Definitiva)
+
+Calculada exclusivamente sobre os treinos `COMPLETED` dos **últimos 30 dias corridos** (incluindo hoje):
+
+* Se houver `0` treinos nos últimos 30 dias → `profileScore = 0` (exibido como `"—"` apenas se `totalWorkouts == 0`).
+* Caso contrário:
+  * `activeDays30d` = quantidade de datas distintas (`YYYY-MM-DD`) com pelo menos 1 treino nos últimos 30 dias.
+  * `avgPoints30d` = média de `workout.points` dos treinos nos últimos 30 dias.
+  * Constantes de referência em `GameRules.kt`: `PROFILE_SCORE_TARGET_ACTIVE_DAYS = 16.0` (~4 dias/semana) e `PROFILE_SCORE_REFERENCE_AVG_POINTS = 300.0`.
+  * $$\text{Constância} = \min\left(1.0,\ \frac{\text{activeDays30d}}{16.0}\right) \times 60$$
+  * $$\text{Intensidade} = \min\left(1.0,\ \frac{\text{avgPoints30d}}{300.0}\right) \times 40$$
+  * $$\text{profileScore} = \text{round}(\text{Constância} + \text{Intensidade}).\text{coerceIn}(0,\ 100)$$
+
+---
+
+## 4. Arquitetura Offline-First, Sincronização e Notificações Locais
 
 ### Fluxo de Dados (Single Source of Truth)
 
-A interface em Jetpack Compose nunca lê diretamente do Firestore para treinos do próprio usuário — ela observa Flows vindos do Room. Isso garante abertura instantânea e uso 100% offline.
+1. **Durante o treino (`WorkoutTrackingService`):** A cada **`20` segundos**, faz *checkpoint* no Room (`status = RECORDING`) usando tabelas temporárias `recording_route_points` e `recording_intensity_samples`.
+2. **Ao encerrar na gravação ativa (`workout_active`):** Compacta rota (`PolylineCodec`) e janelas de intensidade, calcula pontos/bônus/streak/XP/nota localmente, salva no Room com `status = COMPLETED`, `syncStatus = PENDING`, `id = UUID.randomUUID()` e navega para `workout_summary/{workoutId}`.
+3. **Na tela de Resumo Pós-Treino (`workout_summary`):** O usuário opcionalmente escreve a descrição. **Somente ao confirmar *"Concluir"* (ou voltar via `BackHandler`)**, a descrição é persistida no Room e o `SyncWorkoutWorker` é agendado (`OneTimeWorkRequest` com `NetworkType.CONNECTED` e `BackoffPolicy.EXPONENTIAL`). Isso elimina qualquer condição de corrida entre digitar a descrição e o envio à nuvem.
+4. **Edição/Exclusão Local:** Enquanto o treino estiver `PENDING` ou `FAILED` (ainda não sincronizado), o usuário pode editar a descrição ou excluir o treino em `workout_detail`. Ao excluir um treino não sincronizado, os agregados locais do usuário (`UserProfile`, `ModalityProgress`, `MonthlyHistory`) são recalculados deterministicamente a partir dos treinos `COMPLETED` restantes no Room. Após `SYNCED`, o treino é **imutável**.
+5. **Envio pela Fila (`SyncWorkoutWorker`):**
+   * Processa todos os treinos `PENDING` em ordem crescente de `startedAt`.
+   * Executa **Firestore Transaction** atômica com checagem de idempotência (`workouts/{workoutId}`): grava o treino + incrementa `monthly_rankings/{monthKey}/entries/{uid}` + atualiza `users/{uid}/monthly_history/{monthKey}` + atualiza `users/{uid}`.
+   * Em seguida, atualiza os rankings dos grupos dos quais o usuário é membro (`groups/{groupId}/rankings/{monthKey}/entries/{uid}`) de forma resiliente (se um grupo foi encerrado ou o usuário saiu enquanto estava offline, ignora o erro daquele grupo e limpa o cache local sem bloquear a sincronização do treino).
+   * Só após confirmação remota o Room marca `syncStatus = SYNCED`.
+6. **Reset Mensal Automático:** Como os rankings são particionados por `YYYY-MM`, na virada do mês o app passa a consultar e gravar na nova coleção sem necessidade de cron job no servidor.
 
-*   **Durante o treino (ForegroundService):** A cada 15–30 segundos, faz checkpoint dos dados parciais no Room (`status = RECORDING`). Se a bateria acabar ou o app fechar, o treino pode ser recuperado.
-*   **Ao finalizar:** O app calcula o resumo (pontos, duração, distância, passos, intensidade média e lista enxuta de coordenadas GPS ou Encoded Polyline), muda o registro local para `syncStatus = PENDING` com um `workoutId = UUID.randomUUID()` e dispara imediatamente um `OneTimeWorkRequest` no WorkManager com restrição `NetworkType.CONNECTED` e política `BackoffPolicy.EXPONENTIAL`.
+### Notificações Locais (Sem FCM / Sem Cloud Functions)
 
-**Envio pela Fila (SyncWorkoutWorker):**
-1. Busca no Room todos os treinos `PENDING` ordenados por timestamp crescente.
-2. Para cada treino, executa uma Firestore Transaction atômica que faz três escritas de uma vez:
-    *   Grava o documento em `workouts/{workoutId}` (usar `.set()` com o UUID garante que um retry nunca crie duplicatas).
-    *   Incrementa a pontuação mensal do usuário em `monthly_rankings/{YYYY-MM}/entries/{uid}` usando o mês da data do treino.
-    *   Atualiza o documento `users/{uid}` (novo streak, profileScore, weeklyProgress e totalWorkouts).
-    *   Se o usuário pertencer a grupos de classificação, também incrementa os respectivos documentos em `groups/{groupId}/rankings/{YYYY-MM}/entries/{uid}` dentro do mesmo lote.
-3. Só após confirmação do Firestore o Room marca o treino como `syncStatus = SYNCED`.
-
-**Reset Mensal sem Cron Job:** Como os rankings são particionados pela chave do mês (YYYY-MM, ex.: 2026-11), na virada para 2026-12 o app simplesmente passa a consultar e gravar na coleção 2026-12. O mês anterior permanece congelado automaticamente como histórico para consulta, sem precisar de nenhum script agendado no servidor para zerar contadores.
-
-### Resumo das Coleções no Firestore
-
-*   `users/{uid}` — nome, foto, @username, profileScore, currentStreak, lastWorkoutDate, weeklyGoal.
-*   `workouts/{workoutId}` — uid, modality, description, startedAt, durationSec, distanceMeters, steps, avgIntensity, points, monthKey, routePolyline.
-*   `monthly_rankings/{YYYY-MM}/entries/{uid}` — uid, displayName, photoUrl, points, workoutsCount, league.
-*   `groups/{groupId}` — name, isPublic, inviteCode, ownerUid, memberUids (com subcoleção `rankings/{YYYY-MM}/entries/{uid}`).
+* **Lembrete Diário de Streak (`StreakReminderWorker`):** Tarefa periódica local via WorkManager executada 1 vez ao dia (janela alvo ~19h local). Se `notify_streak_reminder == true` e `lastWorkoutDate != today`, exibe notificação local motivacional.
+* **Alertas Locais de Ranking e Progresso:** Quando `notify_ranking_alerts == true`, dispara notificações locais em eventos detectados no próprio dispositivo: subida de Liga após treino/sync, conclusão da meta semanal (`+100 pts`) e lembrete nos últimos 2 dias do mês antes do fechamento do ciclo.

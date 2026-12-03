@@ -1,30 +1,19 @@
 # Code Rules & Guidelines de Arquitetura — MoviClub
 
-**Stack:** Kotlin • Jetpack Compose (Material 3) • Navigation Compose (Type-Safe) • Hilt (DI) •
-Room • WorkManager • Firebase Auth & Cloud Firestore
+**Stack:** Kotlin • Jetpack Compose (Material 3) • Navigation Compose (Type-Safe `@Serializable`) • Hilt (DI) • Room • Preferences DataStore • WorkManager • Firebase Auth & Cloud Firestore (Plano Spark) • OpenStreetMap (`osmdroid-android`) • Coil Compose
 
-**Padrão Arquitetural:** MVVM + UDF (*Unidirectional Data Flow*) + *Offline-First* + Organização
-*Feature-First*
+**Padrão Arquitetural:** MVVM + UDF (*Unidirectional Data Flow*) + *Offline-First* + Organização *Feature-First*
 
 ---
 
 ## 1. Princípios Arquiteturais
 
-1. **Feature-First com `core/` modularizado:** Código específico de uma jornada fica isolado dentro
-   da sua feature; infraestrutura, regras de negócio compartilhadas, sensores e Design System ficam
-   em `core/`.
-2. **Single Source of Truth (Offline-First):** As telas nunca leem treinos ou perfil do usuário
-   diretamente do Firestore. A UI observa `Flow`s do **Room**, enquanto repositórios e o *
-   *WorkManager** sincronizam com a nuvem em segundo plano.
-3. **Unidirectional Data Flow (UDF):** O estado desce (`ViewModel` $\rightarrow$ `View`) via
-   `StateFlow<UiState>` imutável, e as interações sobem (`View` $\rightarrow$ `ViewModel`) via
-   eventos/ações (`onAction`).
-4. **Separação Stateful vs. Stateless:** Telas e componentes de apresentação (`View`) são **100%
-   stateless** (fáceis de testar e renderizar em `@Preview`). A ligação com `ViewModel`, estado e
-   navegação acontece exclusivamente no arquivo `Routes`.
-5. **Zero lógica de hardware na UI:** Acelerômetro, detector de passos e GPS nunca são instanciados
-   em Composables ou ViewModels; eles residem em `core/hardware` e expõem fluxos prontos (
-   `StateFlow`).
+1. **Feature-First com `core/` modularizado:** Código específico de uma jornada fica isolado dentro da sua feature; infraestrutura, regras de negócio compartilhadas, sensores e Design System ficam em `core/`.
+2. **Single Source of Truth (Offline-First):** As telas nunca leem treinos ou perfil do usuário diretamente do Firestore. A UI observa `Flow`s do **Room**, enquanto repositórios e o **WorkManager** sincronizam com a nuvem em segundo plano.
+3. **Unidirectional Data Flow (UDF):** O estado desce (`ViewModel` → `View`) via `StateFlow<UiState>` imutável, e as interações sobem (`View` → `ViewModel`) via eventos/ações (`onAction`).
+4. **Separação Stateful vs. Stateless:** Telas e componentes de apresentação (`View`) são **100% stateless** (fáceis de testar e renderizar em `@Preview`). A ligação com `ViewModel`, estado e navegação acontece exclusivamente no arquivo `Routes`.
+5. **Zero lógica de hardware na UI:** Acelerômetro, detector de passos e GPS nunca são instanciados em Composables ou ViewModels; eles residem em `core/hardware` e expõem fluxos prontos (`StateFlow`).
+6. **Simplicidade e Custo Zero:** Sem bibliotecas de gráficos pesadas (usar Compose `Canvas`), sem mapas pagos (usar OpenStreetMap via `osmdroid-android`) e sem push server/FCM (usar notificações locais via WorkManager).
 
 ---
 
@@ -32,46 +21,52 @@ Room • WorkManager • Firebase Auth & Cloud Firestore
 
 ```text
 com.moviclub.app/
-├── MoviClubApplication.kt             # Inicialização (Hilt + WorkManager config)
+├── MoviClubApplication.kt             # @HiltAndroidApp + WorkManager Configuration + OSMDroid UserAgent
 ├── MainActivity.kt                    # Host único do Jetpack Compose
 ├── navigation/                        # Orquestração global de navegação
-│   ├── MoviClubNavHost.kt             # Registra os grafos de todas as features
+│   ├── MoviClubNavHost.kt             # Registra os grafos @Serializable de todas as features
 │   ├── BottomNavItem.kt               # Definição das 4 abas (Início, Treinos, Social, Perfil)
-│   └── MoviClubAppScaffold.kt         # Scaffold global + BottomBar + Banner de Treino Ativo
+│   └── MoviClubAppScaffold.kt         # Scaffold global + BottomBar + ActiveWorkoutBanner
 │
-├── core/                              # Camada base compartilhada ("back-end" local e UI base)
+├── core/                              # Camada base compartilhada
 │   ├── data/                          # Persistência local, remoto e repositórios
 │   │   ├── local/
-│   │   │   ├── MoviClubDatabase.kt    # Room Database
-│   │   │   ├── dao/                   # WorkoutDao, UserDao, SyncQueueDao
-│   │   │   └── entity/                # Entidades Room (@Entity)
+│   │   │   ├── MoviClubDatabase.kt    # Room Database (9 entidades)
+│   │   │   ├── dao/                   # WorkoutDao, UserDao, SocialCacheDao
+│   │   │   ├── entity/                # Entidades Room (@Entity)
+│   │   │   └── prefs/                 # UserPreferencesDataStore
 │   │   ├── remote/
-│   │   │   ├── FirestoreDataSource.kt # Leituras/escritas e transações no Firestore
+│   │   │   ├── dto/                   # DTOs Firestore (construtor vazio obrigatório)
+│   │   │   ├── FirestoreDataSource.kt # Leituras/escritas, count() e transações
 │   │   │   └── GoogleAuthClient.kt    # Credential Manager + Firebase Auth
 │   │   ├── mapper/                    # Conversores Entity <-> Domain <-> Firestore DTO
-│   │   └── repository/                # WorkoutRepository, UserRepository, SocialRepository
+│   │   └── repository/                # AuthRepository, WorkoutRepository, UserRepository, SocialRepository
 │   │
-│   ├── domain/                        # Regras de negócio puras (Kotlin puro, sem Android SDK)
-│   │   ├── model/                     # Modelos de domínio (Workout, Modality, League, UserProfile)
-│   │   └── calculator/                # PointsCalculator, StreakCalculator, ProfileScoreCalculator
+│   ├── domain/                        # Regras de negócio puras (Kotlin puro, zero Android SDK)
+│   │   ├── GameRules.kt               # Constantes de pontuação, ligas, XP, nota do perfil e sensores
+│   │   ├── model/                     # 8 Enums + 9 Domain Models
+│   │   └── calculator/                # PointsCalculator, StreakCalculator, LeagueCalculator,
+│   │                                  # LevelCalculator, ProfileScoreCalculator
 │   │
 │   ├── hardware/                      # Sensores, GPS e execução em segundo plano
 │   │   ├── service/
-│   │   │   └── WorkoutTrackingService.kt  # ForegroundService + Notificação persistente
+│   │   │   └── WorkoutTrackingService.kt  # ForegroundService + Notificação (Pausar/Retomar)
 │   │   ├── sensor/
-│   │   │   ├── AccelerometerTracker.kt    # Leitura e agregação em janelas de 5s
-│   │   │   ├── StepCounterTracker.kt      # TYPE_STEP_DETECTOR + fallback por picos
-│   │   │   └── LocationTracker.kt         # FusedLocationProviderClient + filtro accuracy <= 25m
-│   │   └── WorkoutSessionManager.kt       # Singleton que expõe StateFlow do treino ativo
+│   │   │   ├── AccelerometerTracker.kt    # TYPE_LINEAR_ACCELERATION + fallback passa-alta (janelas 5s)
+│   │   │   ├── StepCounterTracker.kt      # TYPE_STEP_DETECTOR + fallback por picos (300ms)
+│   │   │   └── LocationTracker.kt         # FusedLocationProviderClient + filtro accuracy <= 25m / <= 12 m/s
+│   │   └── WorkoutSessionManager.kt       # Singleton que expõe StateFlow<ActiveWorkoutState>
 │   │
-│   ├── sync/                          # Engine Offline-First
-│   │   ├── SyncWorkoutWorker.kt       # CoroutineWorker com transação idempotente (UUID)
+│   ├── sync/                          # Engine Offline-First + Notificações Locais
+│   │   ├── SyncWorkoutWorker.kt       # CoroutineWorker (transação idempotente + grupos resilientes)
+│   │   ├── StreakReminderWorker.kt    # Notificação diária local (~19h) e alertas locais de ranking
 │   │   ├── SyncScheduler.kt           # Agenda WorkManager (NetworkType.CONNECTED + Backoff)
 │   │   └── NetworkMonitor.kt          # Observa conectividade em tempo real (Flow<Boolean>)
 │   │
-│   ├── designsystem/                  # Identidade Visual (Minimalismo Urbano)
-│   │   ├── theme/                     # Color.kt, Type.kt, Shape.kt, Theme.kt
-│   │   └── components/                # Botões pílula, Cards flat, Badges, SyncIndicator, StreakChip
+│   ├── designsystem/                  # Identidade Visual (Light Mode Clean estilo NRC)
+│   │   ├── theme/                     # Color.kt, Type.kt, Shape.kt, Theme.kt (MoviClubTheme.colors)
+│   │   └── components/                # PillButton, FlatCard, StreakChip, SyncStatusBadge,
+│   │                                  # ActiveWorkoutBanner, UserAvatar, OsmRouteMapView
 │   │
 │   ├── di/                            # Módulos de Injeção de Dependência (Hilt)
 │   │   ├── DatabaseModule.kt
@@ -79,214 +74,141 @@ com.moviclub.app/
 │   │   ├── HardwareModule.kt
 │   │   └── RepositoryModule.kt
 │   │
-│   └── util/                          # Extensões, formatadores de data/tempo, DispatcherProvider
+│   └── util/                          # PolylineCodec, DateTimeKeys, DispatcherProvider
 │
 └── features/                          # Divisão estrita por Feature
-    ├── auth/                          # Login Google + Onboarding
+    ├── auth/                          # Splash, Login Google e Onboarding
     ├── home/                          # Aba 1: Início
     ├── training/                      # Aba 2: Hub de Treinos e Histórico
-    ├── workout/                       # Fluxo Imersivo: Gravação Ativa, Resumo Pós-Treino e Detalhe
-    ├── social/                        # Aba 3: Rankings, Grupos (Privado/Público) e Amigos
-    └── profile/                       # Aba 4: Perfil, Configurações, Sensores e Fila Offline
+    ├── workout/                       # Fluxo Imersivo: active/, summary/, detail/
+    ├── social/                        # Aba 3: Rankings, Grupos, Amigos, CreateGroup, GroupDetail
+    └── profile/                       # Aba 4: Perfil, EditProfile, Preferences, SensorDiagnostics, SyncQueue, About
 ```
 
 ---
 
 ## 3. Padrão Interno de Cada Feature
 
-Cada pasta dentro de `features/<nome>/` deve seguir exatamente a convenção dos **3 arquivos padrão
-** (+ contrato de estado quando a tela crescer) e uma pasta `components/` para peças exclusivas
-daquela feature:
+Cada pasta dentro de `features/<nome>/` segue a convenção padrão:
 
 ```text
 features/home/
-├── HomeRoutes.kt          # Definição @Serializable da rota + NavGraph + Composable Stateful (HomeRoute)
-├── HomeViewModel.kt       # Gerenciamento de StateFlow<HomeUiState>, ações e chamadas a repositórios
+├── HomeRoutes.kt          # Definição @Serializable + NavGraph + Composable Stateful (HomeRoute)
+├── HomeViewModel.kt       # StateFlow<HomeUiState>, ações e chamadas a repositórios
 ├── HomeView.kt            # UI 100% Stateless + @Preview(s)
-├── HomeContract.kt        # (Opcional p/ telas grandes) HomeUiState, HomeAction, HomeEffect
+├── HomeContract.kt        # (Opcional p/ telas maiores) HomeUiState, HomeAction, HomeEffect
 └── components/            # Componentes exclusivos da feature Home
-    ├── WeeklyGoalCard.kt
-    ├── ActiveFriendsRow.kt
-    └── quickstart/        # Subpasta opcional quando um componente complexo tiver View + StateHolder/VM
-        ├── QuickStartView.kt
-        └── QuickStartState.kt
 ```
 
-> **Nota sobre features com múltiplas telas** (ex.: `workout` tem Gravação Ativa, Pós-Treino e
-> Detalhe; `social` tem Social, Criar Grupo e Detalhe do Grupo): mantenha um único
-`WorkoutRoutes.kt`
-> registrando todas as rotas da feature e subpastas internas por tela (`active/`, `summary/`,
-`detail/`) mantendo a tríade `ViewModel` + `View` + `components/` em cada uma.
+> **Features com múltiplas telas** (`auth`, `workout`, `social`, `profile`): mantenha um único `<Feature>Routes.kt` registrando todas as rotas da feature e subpastas internas por tela (`active/`, `summary/`, `detail/`) mantendo `ViewModel` + `View` + `components/` em cada uma.
 
 ### Responsabilidade de cada arquivo
 
-| Arquivo               | Responsabilidade Permitida                                                                                                                                                                                                        | Estritamente Proibido                                                                                                       |
-|:----------------------|:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------------------|
-| **`XxxRoutes.kt`**    | Declarar `@Serializable` da rota, extensão `NavGraphBuilder.xxxGraph(...)`, instanciar `hiltViewModel()`, coletar estado via `collectAsStateWithLifecycle()`, observar efeitos únicos (`Snackbar`, navegação) e chamar `XxxView`. | Conter layout complexo de UI, regras de negócio ou cálculos de domínio.                                                     |
-| **`XxxViewModel.kt`** | Combinar `Flow`s dos repositórios em `StateFlow<XxxUiState>`, processar `onAction(action)`, acionar `UseCases`/`Calculators` e emitir efeitos únicos via `Channel`.                                                               | Referenciar `Context`, `Activity`, `NavController`, `SensorManager` direto ou tipos de UI do Compose (`Color`, `Modifier`). |
-| **`XxxView.kt`**      | Renderizar UI pura recebendo apenas `uiState` e callbacks (`onAction`), organizar layout e declarar `@Preview` (estado padrão, vazio e carregando).                                                                               | Instanciar `ViewModel`, chamar `Repository`, acessar `Firebase`/`Room` ou controlar `NavController`.                        |
-| **`components/`**     | Encapsular blocos visuais exclusivos daquela feature para manter a `View` abaixo de ~250 linhas.                                                                                                                                  | Ser importado por outra feature (se uma segunda feature precisar dele, promova-o para `core/designsystem/components/`).     |
+| Arquivo | Responsabilidade Permitida | Estritamente Proibido |
+| :--- | :--- | :--- |
+| **`XxxRoutes.kt`** | Declarar `@Serializable` da rota, extensão `NavGraphBuilder.xxxGraph(...)`, instanciar `hiltViewModel()`, coletar estado via `collectAsStateWithLifecycle()`, observar efeitos únicos (`Snackbar`, navegação) e chamar `XxxView`. | Conter layout complexo de UI, regras de negócio ou cálculos de domínio. |
+| **`XxxViewModel.kt`** | Combinar `Flow`s dos repositórios em `StateFlow<XxxUiState>`, processar `onAction(action)`, acionar `Calculators` e emitir efeitos únicos via `Channel`. | Referenciar `Context`, `Activity`, `NavController`, `SensorManager` direto ou tipos de UI do Compose (`Color`, `Modifier`). |
+| **`XxxView.kt`** | Renderizar UI pura recebendo `uiState` e callbacks (`onAction`), organizar layout e declarar `@Preview`. | Instanciar `ViewModel`, chamar `Repository`, acessar `Firebase`/`Room` ou controlar `NavController`. |
+| **`components/`** | Encapsular blocos visuais exclusivos daquela feature para manter a `View` enxuta (~250 linhas). | Ser importado por outra feature (promova para `core/designsystem/components/` quando houver reuso). |
 
 ---
 
 ## 4. Regras para Componentes (Stateless vs. State Holder vs. ViewModel)
 
-Para evitar "telas gigantes" cheias de parâmetros (*prop drilling*) sem cair em armadilhas de ciclo
-de vida do Compose, os componentes devem seguir uma **hierarquia de 3 níveis**:
-
-### Nível 1 — Componente Stateless (Regra Geral: ~90% dos casos)
-
-* Recebe um objeto de estado enxuto (ex.: `WeeklyProgressUiModel`) e callbacks simples.
-* **Vantagem:** Reutilizável, previsível, testável e com `@Preview` instantâneo.
-
-### Nível 2 — Componente com State Holder Local (Lógica de UI)
-
-* Quando o componente possui lógica puramente visual ou interativa (ex.: botão *"Segurar por 1.5s
-  para finalizar"*, campo de busca com debounce, controle de câmera do mapa, validação visual de
-  formulário), crie uma classe **State Holder** em Kotlin puro com `rememberXxxState()`.
-* Mantém a tela pai completamente limpa, sem precisar de um `ViewModel` Android.
-
-### Nível 3 — Componente Inteligente / *Feature Widget* (`ComponentView` + `ComponentViewModel`)
-
-* **Quando é permitido:** Apenas para widgets **autocontidos, independentes do fluxo da tela e com
-  instância única por tela** — por exemplo:
-    * `ActiveWorkoutBanner` (lê `WorkoutSessionManager` no Scaffold global).
-    * `SyncStatusBadge` na TopAppBar (observa `SyncQueueDao` + `NetworkMonitor`).
-    * `SensorLiveMonitorWidget` (exibe leitura ao vivo na tela de gravação ou diagnóstico).
-* **Como estruturar quando permitido:**
-    1. Separe sempre em `WidgetView` (stateless, com `@Preview`) + `WidgetContainer` (que obtém o
-       `WidgetViewModel`).
-    2. Documente no topo do arquivo que se trata de um *Feature Widget* de instância única.
-* **Quando é ESTRITAMENTE PROIBIDO usar `ViewModel` em componente:**
-    * **Nunca dentro de `LazyColumn` / `LazyRow` ou listas:** no Compose, `hiltViewModel()` escopa à
-      tela (`NavBackStackEntry`), não ao item — todos os itens da lista acabariam compartilhando a *
-      *mesma instância** do ViewModel, causando bugs graves.
-    * **Nunca em componentes repetidos na mesma tela** (ex.: 3 cards de modalidades diferentes
-      usando o mesmo ViewModel sem isolamento).
-    * **Nunca em componentes do `core/designsystem/`:** o Design System deve ser 100% agnóstico a
-      domínio e ViewModels.
+* **Nível 1 — Componente Stateless (~90% dos casos):** Recebe um modelo de UI enxuto e callbacks simples.
+* **Nível 2 — State Holder Local (`rememberXxxState()`):** Para lógica puramente visual/interativa (ex.: botão *"Segurar por 1.5s para finalizar"*, controle do `OsmRouteMapView`, debounce visual).
+* **Nível 3 — Feature Widget (`WidgetView` + `WidgetContainer`):** Permitido **apenas** para widgets autocontidos de instância única por tela (`ActiveWorkoutBanner`, `SyncStatusBadge`, `SensorLiveMonitorWidget`).
+* **Estritamente proibido usar `hiltViewModel()`:**
+  * Dentro de itens de `LazyColumn` / `LazyRow`.
+  * Em componentes repetidos na mesma tela.
+  * Em qualquer componente de `core/designsystem/`.
 
 ---
 
 ## 5. Regras da Camada `core/` (Sensores, Offline-First e Domínio)
 
-### 5.1 Sensores e Execução em Segundo Plano (`core/hardware`)
+### 5.1 Sensores, GPS, OSMDroid e Execução em Segundo Plano (`core/hardware`)
 
-* Todo monitoramento de treino roda dentro do `WorkoutTrackingService` (`ForegroundService` com
-  `foregroundServiceType="location|health"`).
-* O serviço atualiza um `MutableStateFlow<ActiveWorkoutState>` no singleton `WorkoutSessionManager`.
-  Tanto a tela `WorkoutActiveViewModel` quanto o `ActiveWorkoutBanner` apenas observam esse fluxo.
-* **Agregação obrigatória:** Leituras brutas do acelerômetro devem ser reduzidas em janelas de `5s`
-  antes de chegar ao estado persistido. Nunca salve amostras frame-a-frame no Room ou Firestore.
-* **Filtro de GPS:** Descartar coordenadas com `accuracy > 25f` metros e nunca ativar
-  `LocationTracker` na modalidade `ACADEMIA`.
+* Todo monitoramento de treino roda dentro do `WorkoutTrackingService` (`ForegroundService` com `foregroundServiceType="location|health"`).
+* O serviço atualiza `MutableStateFlow<ActiveWorkoutState>` no singleton `WorkoutSessionManager` e grava checkpoints no Room a cada `20` segundos.
+* **Agregação obrigatória:** Leituras brutas do acelerômetro são agregadas em janelas de `5s` (somente durante `RECORDING`; janelas de pausa são ignoradas).
+* **Filtro de GPS:** Descartar coordenadas com `accuracy > 25f` ou velocidade instantânea `> 12.0 m/s`; nunca ativar `LocationTracker` na modalidade `GYM`.
+* **OSMDroid:** Configurar `Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID` em `MoviClubApplication.onCreate()` e encapsular o `MapView` (`AndroidView`) em `core/designsystem/components/OsmRouteMapView.kt` respeitando corretamente `onResume()` / `onPause()` do ciclo de vida.
 
-### 5.2 Offline-First e Sincronização (`core/data` + `core/sync`)
+### 5.2 Offline-First, Imutabilidade e Sincronização (`core/data` + `core/sync`)
 
-* **Escrita local primeiro:** Ao finalizar um treino, salve no Room com
-  `id = UUID.randomUUID().toString()` e `syncStatus = SyncStatus.PENDING`, e imediatamente agende o
-  `SyncWorkoutWorker` (`ExistingWorkPolicy.APPEND_OR_REPLACE`).
-* **Idempotência obrigatória:** O `SyncWorkoutWorker` sempre grava no Firestore usando
-  `.document(workout.id).set(...)` dentro de uma `runTransaction` que atualiza treino, ranking
-  mensal (`monthKey` da data original do treino), grupos e estatísticas do perfil de forma atômica.
-* **Tratamento de falhas no Worker:**
-    * Erro de rede/temporário $\rightarrow$ `Result.retry()` (com `BackoffPolicy.EXPONENTIAL`).
-    * Erro de validação/permissão irreversível $\rightarrow$ marcar como `SyncStatus.FAILED` no Room
-      com `errorMessage` e retornar `Result.failure()`.
-* **Reset Mensal Automático:** Toda leitura/escrita de ranking deriva a coleção dinamicamente via
-  `YearMonth.now().toString()` (formato `YYYY-MM`). Nunca crie lógica manual para apagar ou zerar
-  documentos antigos.
+* **Escrita local primeiro & Sem race condition de descrição:** Ao finalizar na tela `WorkoutActive`, salva no Room (`status = COMPLETED`, `syncStatus = PENDING`, `id = UUID.randomUUID()`) e navega para `WorkoutSummary`. O `SyncScheduler.enqueueWorkoutSync()` é acionado ao confirmar **"Concluir"** (ou via `BackHandler`) na `WorkoutSummary`.
+* **Edição e Exclusão Apenas Offline/Não Sincronizado:** Só é permitido editar descrição ou excluir um treino quando `syncStatus != SyncStatus.SYNCED`. Após `SYNCED`, o treino é **imutável** localmente e no Firestore (`allow update: if false; allow delete: if false`). Ao excluir um treino não sincronizado, recalcule os agregados locais do usuário a partir dos treinos `COMPLETED` restantes no Room.
+* **Sincronização Resiliente (`SyncWorkoutWorker`):**
+  * Etapa 1: Transação atômica idempotente (`workouts/{id}` + `monthly_rankings` + `monthly_history` + `users/{uid}`).
+  * Etapa 2: Atualização *best-effort* dos rankings de grupos (`groups/{groupId}/rankings/{monthKey}/entries/{uid}`), removendo do `cached_groups` qualquer grupo encerrado/sem permissão sem falhar o treino.
+  * Erro temporário/rede → `Result.retry()` (`BackoffPolicy.EXPONENTIAL`); erro irreversível → `SyncStatus.FAILED` com `lastSyncError`.
+* **Reset Mensal Automático:** Sempre derivar `monthKey` via `DateTimeKeys.currentMonthKey()` (`YYYY-MM`).
+* **Logout Limpo:** Sempre limpar Room (`clearAllTables()`) e chaves de sessão no DataStore ao deslogar para evitar vazamento entre contas Google.
 
 ### 5.3 Domínio Puro (`core/domain`)
 
-* `PointsCalculator`, `StreakCalculator`, `LeagueCalculator` e `ProfileScoreCalculator` devem ser
-  classes **Kotlin puras** (zero import de `android.*` ou `com.google.firebase.*`).
-* Toda alteração nas fórmulas de pontuação ou pesos (`1.0x`, `1.3x`, `1.6x`) deve ser acompanhada de
-  testes unitários em `test/core/domain/`.
+* `PointsCalculator`, `StreakCalculator`, `LeagueCalculator`, `LevelCalculator` e `ProfileScoreCalculator` são classes **Kotlin puras** (zero import de `android.*` ou `com.google.firebase.*`), acompanhadas de testes unitários em `app/src/test/.../core/domain/`.
+* Todas as constantes mágicas vivem em `core/domain/GameRules.kt`:
+  * Pesos (`1.0`, `1.3`, `1.6`), tempo mínimo (`300s` release / `60s` debug via `BuildConfig.DEBUG`), `WEEKLY_GOAL_BONUS_POINTS = 100`, `XP_PER_LEVEL = 500L`, faixas de liga (`0`, `500`, `1500`, `3000`), Nota do Perfil (`16.0` dias ativos, `300.0` pts médios, pesos `60`/`40`), intervalos de sensor (`5s` janela, `20s` checkpoint, `0.8f` passa-alta, `300ms` passos, `25f` precisão GPS, `12.0` m/s velocidade máxima).
 
 ---
 
 ## 6. Code Rules de Jetpack Compose e Design System
 
-### 6.1 Uso Estrito do Tema (Minimalismo Urbano)
+### 6.1 Uso Estrito do Tema (Light Mode Clean Estilo NRC)
 
-* **Proibido hardcoded:** Nunca escreva `Color(0xFFF97316)` ou `TextStyle(fontFamily = ...)`
-  diretamente em uma `View`. Use exclusivamente `MaterialTheme.colorScheme.*`,
-  `MaterialTheme.typography.*` e tokens semânticos em `MoviClubTheme.colors` (ex.:
-  `MoviClubTheme.colors.success`, `MoviClubTheme.colors.warning`).
-* **Tipografia de Telemetria:** Todo número dinâmico (cronômetro, distância, passos, aceleração,
-  pontuação, posição no ranking) **deve** usar o estilo baseado em `JetBrains Mono` com
-  `fontFeatureSettings = "tnum"` (numerais tabulares).
-* **Flat Design:** Prefira bordas sutis (`BorderStroke(1.dp, MaterialTheme.colorScheme.outline)`) e
-  `RoundedCornerShape(16.dp)` em vez de `shadowElevation` elevada.
+* **Proibido hardcoded:** Nunca escreva `Color(0x...)`, `DeepGraphite` direto ou `TextStyle(fontFamily = ...)` em uma `View`. Use exclusivamente `MaterialTheme.colorScheme.*`, `MaterialTheme.typography.*`, `MaterialTheme.shapes.*` e `MoviClubTheme.colors.*`.
+* **Tipografia de Telemetria:** Todo número dinâmico usa estilo baseado em `JetBrains Mono` com `fontFeatureSettings = "tnum"`.
+* **Flat & Suave:** Cards com `BorderStroke(1.dp, MaterialTheme.colorScheme.outline)` e `elevation = 0.dp`; botões primários em `CircleShape` com altura mínima `52.dp`–`56.dp`.
 
-### 6.2 Boas Práticas de Performance e API Compose
+### 6.2 Performance, Lifecycle e Kotlin
 
-* **`Modifier` primeiro:** Todo componente reutilizável deve aceitar `modifier: Modifier = Modifier`
-  como **primeiro parâmetro opcional** e aplicá-lo apenas ao container raiz.
-* **Coleta segura de lifecycle:** Sempre usar `collectAsStateWithLifecycle()` (nunca
-  `collectAsState()` puro) para pausar coletas quando o app for para segundo plano.
-* **Estados imutáveis:** Classes de `UiState` devem ser `data class` com propriedades `val`, tipos
-  primitivos ou `List` (nunca `MutableList` ou `var`). Quando listas forem passadas frequentemente
-  em recomposições de sensores, anotar o estado com `@Immutable`.
-* **Chaves estáveis em listas:** Todo `items(...)` em `LazyColumn`/`LazyRow` **deve** informar
-  `key = { it.id }` e, quando houver múltiplos tipos de card, `contentType`.
-* **Efeitos colaterais controlados:** Nunca dispare funções de repositório ou `viewModel.loadData()`
-  diretamente no corpo de um Composable; inicialize carregamentos no `init` do ViewModel ou em
-  `LaunchedEffect` com chave explícita.
-* **Prevenção de re-emissão de eventos únicos:** Navegação e `Snackbar` devem trafegar por
-  `Channel<XxxEffect>(Channel.BUFFERED)` convertido em `receiveAsFlow()`, nunca como booleanos
-  soltos dentro do `UiState`.
-* **Acessibilidade em movimento:** Botões principais (especialmente na tela de gravação) devem ter
-  altura mínima de `52.dp`–`56.dp` e `contentDescription` preenchido em todos os ícones sem texto.
+* **`Modifier` primeiro:** Todo componente reutilizável aceita `modifier: Modifier = Modifier` como primeiro parâmetro opcional.
+* **Coleta segura:** Sempre usar `collectAsStateWithLifecycle()`.
+* **Estados imutáveis:** `UiState` com `val` e `List` (nunca `MutableList` ou `var`); usar `@Immutable` em estados de telemetria de alta frequência.
+* **Chaves estáveis:** Todo `items(...)` em `LazyColumn`/`LazyRow` informa `key = { it.id }`.
+* **Eventos únicos:** Navegação e `Snackbar` via `Channel<XxxEffect>(Channel.BUFFERED).receiveAsFlow()`.
+* **Coroutines & Erros:** Nunca `GlobalScope`, `runBlocking` ou `!!`. Injetar `DispatcherProvider`. Nunca engolir `CancellationException`.
 
 ---
 
-## 7. Convenções de Código Kotlin & Nomenclatura
+## 7. Setup Oficial do Projeto (Gradle & Manifest)
 
-### 7.1 Nomenclatura Padrão
+### 7.1 Dependências Necessárias (`gradle/libs.versions.toml` e `app/build.gradle.kts`)
 
-| Elemento                       | Padrão                                                           | Exemplo                                                |
-|:-------------------------------|:-----------------------------------------------------------------|:-------------------------------------------------------|
-| Pacotes                        | `lowercase` sem underline                                        | `com.moviclub.app.features.workout.active`             |
-| Rotas (`@Serializable`)        | `object` / `data class` com sufixo `Destination` ou nome da tela | `data class WorkoutDetailRoute(val workoutId: String)` |
-| Composable de Tela (Stateful)  | `<Nome>Route`                                                    | `HomeRoute(onNavigateToWorkout: ...)`                  |
-| Composable de Tela (Stateless) | `<Nome>View`                                                     | `HomeView(uiState: HomeUiState, onAction: ...)`        |
-| Composable de Componente       | Substantivo descritivo em `PascalCase`                           | `StreakBadge`, `ModalityLevelCard`                     |
-| ViewModel                      | `<Nome>ViewModel`                                                | `WorkoutActiveViewModel`                               |
-| UiState / Action / Effect      | `<Nome>UiState` / `<Nome>Action` / `<Nome>Effect`                | `SocialUiState`, `SocialAction.JoinGroup`              |
-| Entidade Room vs. Domínio      | Sufixo `Entity` no Room; nome limpo no domínio                   | `WorkoutEntity` $\leftrightarrow$ `Workout`            |
-| DTO Firestore                  | Sufixo `Dto`                                                     | `WorkoutDto`, `RankingEntryDto`                        |
+* **Já configurados:** Compose BOM, Material 3, Material Icons Extended, Navigation Compose `2.9.0`, Lifecycle Runtime Compose, plugin `com.google.gms.google-services` (`4.6.0`) + `app/google-services.json`.
+* **A adicionar na implementação:**
+  * `buildFeatures { compose = true; buildConfig = true }` em `app/build.gradle.kts`.
+  * **Kotlinx Serialization** (`org.jetbrains.kotlin.plugin.serialization` + `kotlinx-serialization-json`) para rotas Type-Safe e JSON das amostras de intensidade.
+  * **KSP + Hilt** (`hilt-android`, `hilt-compiler`, `hilt-navigation-compose`) + **WorkManager** (`work-runtime-ktx`, `hilt-work`, `hilt-compiler`).
+  * **Room** (`room-runtime`, `room-ktx`, `room-compiler`) + **DataStore** (`datastore-preferences`).
+  * **Firebase BoM** (`firebase-auth`, `firebase-firestore`) + **Credential Manager** (`androidx.credentials`, `credentials-play-services-auth`, `googleid`).
+  * **Localização & Mapa Open-Source:** `play-services-location` (`FusedLocationProviderClient`) + **`org.osmdroid:osmdroid-android`**.
+  * **Imagens:** `io.coil-kt.coil3:coil-compose` (ou `io.coil-kt:coil-compose`).
+  * **Testes:** `kotlinx-coroutines-test`, `junit` (e opcionalmente `turbine` / `mockk`).
 
-### 7.2 Kotlin, Coroutines e Tratamento de Erros
+### 7.2 Permissões e Serviço no `AndroidManifest.xml`
 
-* **Coroutines:** Nunca usar `GlobalScope` nem `runBlocking` em código de produção. Sempre injetar
-  `DispatcherProvider` (`io`, `default`, `main`) em vez de chamar `Dispatchers.IO` hardcoded (
-  facilita testes).
-* **Zero `!!`:** O operador *not-null assertion* (`!!`) é proibido; use `?.let`, `?:`,
-  `requireNotNull(...)` com mensagem clara ou modelagem de estado seguro (`sealed interface`).
-* **Tratamento de exceções em `suspend`:** Nunca capture `Exception` engolindo
-  `CancellationException` em coroutines. Prefira retornar `Result<T>` ou um `AppResult<T>` selado
-  nos repositórios.
-* **Constantes mágicas:** Multiplicadores de modalidade, tempo mínimo de treino (`5 min` em
-  release / `1 min` via `BuildConfig.DEBUG`), faixas de liga e limiares do acelerômetro devem viver
-  centralizados em `core/domain/GameRules.kt`.
-* **Formatação:** Seguir o guia oficial Kotlin (*Kotlin Official Style Guide*), linha máxima de
-  `120` caracteres e imports sem wildcard (`*`), exceto em DSLs de Compose quando necessário.
+* Permissões: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACTIVITY_RECOGNITION`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `FOREGROUND_SERVICE_HEALTH`, `VIBRATE`.
+* `<application android:name=".MoviClubApplication" ...>`
+* `<service android:name=".core.hardware.service.WorkoutTrackingService" android:exported="false" android:foregroundServiceType="location|health" />`
 
 ---
 
-## 8. Checklist Rápido de Revisão (Antes de Commitar / Abrir PR)
+## 8. Nomenclatura Padrão & Checklist de Revisão
 
-- [ ] A tela segue a separação `Routes` (stateful) + `ViewModel` + `View` (stateless)?
-- [ ] A `View` e os componentes stateless possuem `@Preview` funcionando sem depender de ViewModel
-  ou Firebase?
-- [ ] Nenhum `ViewModel` foi instanciado dentro de itens de `LazyColumn` ou componentes de
-  `core/designsystem`?
-- [ ] Todos os números dinâmicos de telemetria/ranking usam `JetBrains Mono` com `tnum` e cores do
-  `MaterialTheme`?
-- [ ] A tela funciona graciosamente offline (lendo do Room / exibindo estado claro de sem rede)?
-- [ ] Nenhuma feature importa arquivos internos de outra feature (comunicação feita apenas via
-  `navigation` e `core`)?
-- [ ] As regras de pontuação/streak/ligas alteradas possuem testes unitários passando em
-  `core/domain`?
+| Elemento | Padrão | Exemplo |
+| :--- | :--- | :--- |
+| Rotas (`@Serializable`) | `object` / `data class` com sufixo `Route` | `data class WorkoutDetailRoute(val workoutId: String)` |
+| Composable Stateful / Stateless | `<Nome>Route` / `<Nome>View` | `HomeRoute` / `HomeView` |
+| ViewModel / Contrato | `<Nome>ViewModel` / `UiState` / `Action` / `Effect` | `SocialUiState`, `SocialAction.JoinGroup` |
+| Room / Domínio / Firestore | `Entity` / nome limpo / `Dto` | `WorkoutEntity` ↔ `Workout` ↔ `WorkoutDto` |
+
+**Checklist antes de commitar / abrir PR:**
+- [ ] Separação `Routes` (stateful) + `ViewModel` + `View` (stateless com `@Preview`)?
+- [ ] Nenhum `ViewModel` em `LazyColumn` ou `core/designsystem/`?
+- [ ] Tema Claro suave NRC seguido, sem cores/fontes hardcoded e com `JetBrains Mono` `tnum` em métricas?
+- [ ] Funciona offline (Room) e bloqueia edição/exclusão de treinos já `SYNCED`?
+- [ ] Nenhuma feature importa arquivos internos de outra feature?
+- [ ] Testes unitários passando em `core/domain` (`.\gradlew.bat test`)?
