@@ -4,6 +4,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -43,11 +50,72 @@ private val MoviClubTypography = Typography().let { base ->
     )
 }
 
+/** Cores semânticas que não existem no ColorScheme do Material 3. */
+@Immutable
+data class MoviClubExtendedColors(
+    val success: Color,
+    val warning: Color
+)
+
+/**
+ * Estilos de telemetria (números dinâmicos). Usam fonte monoespaçada com numerais tabulares ("tnum").
+ * TODO: trocar FontFamily.Monospace por JetBrains Mono quando a fonte for adicionada em res/font.
+ */
+@Immutable
+data class MoviClubTelemetryTypography(
+    val large: TextStyle,
+    val medium: TextStyle,
+    val small: TextStyle
+)
+
+private val TelemetryFontFamily = FontFamily.Monospace
+
+private val MoviClubTelemetry = MoviClubTelemetryTypography(
+    large = TextStyle(
+        fontFamily = TelemetryFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    medium = TextStyle(
+        fontFamily = TelemetryFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    small = TextStyle(
+        fontFamily = TelemetryFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        fontFeatureSettings = "tnum"
+    )
+)
+
+private val LocalMoviClubColors = staticCompositionLocalOf {
+    MoviClubExtendedColors(success = ConsistencyGreen, warning = LeagueAmber)
+}
+
+private val LocalMoviClubTelemetry = staticCompositionLocalOf { MoviClubTelemetry }
+
+/** Acesso aos tokens próprios do MoviClub: `MoviClubTheme.colors.success`, `MoviClubTheme.telemetry.large`. */
+object MoviClubTheme {
+    val colors: MoviClubExtendedColors
+        @Composable @ReadOnlyComposable get() = LocalMoviClubColors.current
+
+    val telemetry: MoviClubTelemetryTypography
+        @Composable @ReadOnlyComposable get() = LocalMoviClubTelemetry.current
+}
+
 @Composable
 fun MoviClubTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = MoviClubColorScheme,
-        typography = MoviClubTypography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalMoviClubColors provides MoviClubExtendedColors(success = ConsistencyGreen, warning = LeagueAmber),
+        LocalMoviClubTelemetry provides MoviClubTelemetry
+    ) {
+        MaterialTheme(
+            colorScheme = MoviClubColorScheme,
+            typography = MoviClubTypography,
+            content = content
+        )
+    }
 }

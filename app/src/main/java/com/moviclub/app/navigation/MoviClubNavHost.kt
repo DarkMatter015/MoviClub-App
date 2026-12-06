@@ -17,7 +17,7 @@ import com.moviclub.app.features.auth.authGraph
 import com.moviclub.app.features.home.HomeView
 import com.moviclub.app.features.profile.ProfileView
 import com.moviclub.app.features.social.SocialView
-import com.moviclub.app.features.training.TrainingView
+import com.moviclub.app.features.training.trainingGraph
 import com.moviclub.app.features.workout.WorkoutActiveView
 
 @Composable
@@ -54,11 +54,13 @@ fun MoviClubApp() {
                     onOpenTraining = { navController.navigate(BottomNavItem.TRAINING.route) }
                 )
             }
-            composable(BottomNavItem.TRAINING.route) {
-                TrainingView(
-                    onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") }
-                )
-            }
+            trainingGraph(
+                onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
+                // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
+                onOpenWorkoutDetail = { },
+                // TODO: navegar para "sensor_diagnostics" quando a tela de diagnóstico for registrada.
+                onOpenSensorDiagnostics = { }
+            )
             composable(BottomNavItem.SOCIAL.route) { SocialView() }
             composable(BottomNavItem.PROFILE.route) { ProfileView() }
             composable(
