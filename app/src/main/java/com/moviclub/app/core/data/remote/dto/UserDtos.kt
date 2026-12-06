@@ -2,6 +2,11 @@ package com.moviclub.app.core.data.remote.dto
 
 import com.google.firebase.Timestamp
 
+data class UsernameLookupDto(
+    val uid: String = "",
+    val createdAt: Timestamp = Timestamp.now()
+)
+
 data class UserProfileDto(
     val uid: String = "",
     val displayName: String = "",
@@ -29,7 +34,7 @@ data class UserProfileDto(
 
 data class ModalityStatsDto(
     val xp: Long = 0L,
-    val level: Int = 1,
+    val level: Int = 0,
     val workoutsCount: Int = 0,
     val totalMinutes: Long = 0L,
     val totalDistanceMeters: Double = 0.0

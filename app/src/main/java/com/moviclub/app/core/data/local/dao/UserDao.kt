@@ -17,6 +17,9 @@ interface UserDao {
     @Query("SELECT * FROM user_profile WHERE uid = :uid LIMIT 1")
     suspend fun getProfile(uid: String): UserProfileEntity?
 
+    @Query("SELECT uid FROM user_profile LIMIT 1")
+    suspend fun getAnyStoredUid(): String?
+
     @Upsert
     suspend fun upsertProfile(entity: UserProfileEntity)
 

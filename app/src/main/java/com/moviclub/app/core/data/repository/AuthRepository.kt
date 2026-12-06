@@ -1,23 +1,37 @@
 package com.moviclub.app.core.data.repository
 
+import android.content.Context
+import androidx.room.withTransaction
+import androidx.work.WorkManager
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.moviclub.app.core.data.local.MoviClubDatabase
+import com.moviclub.app.core.data.local.dao.SocialCacheDao
 import com.moviclub.app.core.data.local.dao.UserDao
+import com.moviclub.app.core.data.local.dao.WorkoutDao
 import com.moviclub.app.core.data.local.entity.UserProfileEntity
 import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.data.mapper.defaultModalityEntities
+import com.moviclub.app.core.data.mapper.toCachedFriendEntity
+import com.moviclub.app.core.data.mapper.toCachedGroupEntity
 import com.moviclub.app.core.data.mapper.toDomain
+import com.moviclub.app.core.data.mapper.toDto
 import com.moviclub.app.core.data.mapper.toEntity
 import com.moviclub.app.core.data.mapper.toModalityEntities
 import com.moviclub.app.core.data.remote.GoogleAuthClient
+import com.moviclub.app.core.data.remote.dto.GroupDto
 import com.moviclub.app.core.data.remote.dto.UserMonthlyHistoryDto
 import com.moviclub.app.core.data.remote.dto.UserProfileDto
+import com.moviclub.app.core.data.remote.dto.UsernameLookupDto
+import com.moviclub.app.core.data.remote.dto.WorkoutDto
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.AuthSessionResult
 import com.moviclub.app.core.domain.model.League
@@ -26,6 +40,8 @@ import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.sync.NetworkMonitor
 import com.moviclub.app.core.util.DateTimeKeys
 import com.moviclub.app.core.util.DispatcherProvider
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -37,24 +53,46 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+class UsernameAlreadyTakenException(
+    message: String = "Este @username já está em uso. Escolha outro."
+) : IllegalStateException(message)
+
 interface AuthRepository {
     val currentUserUid: String?
     fun observeCurrentUserProfile(): Flow<UserProfile?>
+    fun observePendingSyncCount(): Flow<Int>
+    suspend fun getPendingSyncCount(): Int
     suspend fun resolveSession(): AuthSessionResult
     suspend fun signInWithGoogleIdToken(
         idToken: String,
         onRestoringExistingAccount: () -> Unit = {}
     ): Result<AuthSessionResult>
+    suspend fun checkUsernameAvailability(username: String): Result<Boolean>
+    suspend fun completeOnboarding(
+        displayName: String,
+        username: String,
+        weeklyGoalType: WeeklyGoalType,
+        weeklyGoalTarget: Int
+    ): Result<UserProfile>
     suspend fun signOut()
+}
+
+private sealed interface RemoteProfileFetchResult {
+    data class Found(val dto: UserProfileDto) : RemoteProfileFetchResult
+    data object NotFound : RemoteProfileFetchResult
+    data class Error(val message: String) : RemoteProfileFetchResult
 }
 
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val firebaseAuth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     private val googleAuthClient: GoogleAuthClient,
     private val database: MoviClubDatabase,
     private val userDao: UserDao,
+    private val workoutDao: WorkoutDao,
+    private val socialCacheDao: SocialCacheDao,
     private val preferencesDataStore: UserPreferencesDataStore,
     private val networkMonitor: NetworkMonitor,
     private val dispatchers: DispatcherProvider
@@ -79,6 +117,12 @@ class AuthRepositoryImpl @Inject constructor(
             }
         }
 
+    override fun observePendingSyncCount(): Flow<Int> = workoutDao.observePendingSyncCount()
+
+    override suspend fun getPendingSyncCount(): Int = withContext(dispatchers.io) {
+        workoutDao.getPendingSyncCount()
+    }
+
     override suspend fun resolveSession(): AuthSessionResult = withContext(dispatchers.io) {
         val firebaseUser = firebaseAuth.currentUser
         if (firebaseUser == null) {
@@ -87,6 +131,7 @@ class AuthRepositoryImpl @Inject constructor(
         }
 
         val uid = firebaseUser.uid
+        clearRoomIfDifferentUser(uid)
         preferencesDataStore.setActiveUid(uid)
 
         val localProfile = userDao.getProfile(uid)
@@ -94,27 +139,45 @@ class AuthRepositoryImpl @Inject constructor(
             val localModalities = userDao.getModalityProgress(uid)
             val domainProfile = localProfile.toDomain(localModalities)
             if (domainProfile.isOnboardingCompleted) {
-                return@withContext AuthSessionResult.AuthenticatedComplete(domainProfile)
+                val hasInterrupted = workoutDao.getActiveOrInterruptedWorkout(uid) != null
+                return@withContext AuthSessionResult.AuthenticatedComplete(
+                    userProfile = domainProfile,
+                    hasInterruptedWorkout = hasInterrupted
+                )
             }
 
             if (networkMonitor.isCurrentlyOnline()) {
-                val synced = trySyncRemoteProfileToLocal(firebaseUser)
-                if (synced != null) return@withContext synced
+                when (val remote = fetchRemoteProfile(uid)) {
+                    is RemoteProfileFetchResult.Found -> {
+                        return@withContext persistRemoteUserToRoom(uid, remote.dto)
+                    }
+
+                    RemoteProfileFetchResult.NotFound,
+                    is RemoteProfileFetchResult.Error -> {
+                        return@withContext AuthSessionResult.NeedsOnboarding(domainProfile)
+                    }
+                }
             }
             return@withContext AuthSessionResult.NeedsOnboarding(domainProfile)
         }
 
         if (!networkMonitor.isCurrentlyOnline()) {
-            return@withContext AuthSessionResult.OfflineProfileMissing
+            return@withContext AuthSessionResult.OfflineOrError(
+                "Conecte-se à internet para carregar seu perfil."
+            )
         }
 
-        val synced = trySyncRemoteProfileToLocal(firebaseUser)
-        if (synced != null) {
-            return@withContext synced
-        }
+        when (val remote = fetchRemoteProfile(uid)) {
+            is RemoteProfileFetchResult.Found -> persistRemoteUserToRoom(uid, remote.dto)
+            RemoteProfileFetchResult.NotFound -> {
+                val createdLocal = createInitialLocalSession(firebaseUser)
+                AuthSessionResult.NeedsOnboarding(createdLocal)
+            }
 
-        val createdLocal = createInitialLocalSession(firebaseUser)
-        AuthSessionResult.NeedsOnboarding(createdLocal)
+            is RemoteProfileFetchResult.Error -> {
+                AuthSessionResult.OfflineOrError(remote.message)
+            }
+        }
     }
 
     override suspend fun signInWithGoogleIdToken(
@@ -127,6 +190,7 @@ class AuthRepositoryImpl @Inject constructor(
             )
         }
 
+        var signedInToFirebase = false
         try {
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             val authResult = firebaseAuth.signInWithCredential(credential).await()
@@ -134,17 +198,15 @@ class AuthRepositoryImpl @Inject constructor(
                 ?: return@withContext Result.failure(
                     IllegalStateException("Não foi possível obter os dados da conta Google.")
                 )
-
-            val previousActiveUid = preferencesDataStore.getActiveUid()
-            if (previousActiveUid != null && previousActiveUid != firebaseUser.uid) {
-                database.clearAllTables()
-            }
-            preferencesDataStore.setActiveUid(firebaseUser.uid)
+            signedInToFirebase = true
 
             val remoteDoc = firestore.collection(USERS_COLLECTION)
                 .document(firebaseUser.uid)
                 .get()
                 .await()
+
+            clearRoomIfDifferentUser(firebaseUser.uid)
+            preferencesDataStore.setActiveUid(firebaseUser.uid)
 
             val sessionResult = if (remoteDoc.exists()) {
                 withContext(dispatchers.main) {
@@ -163,18 +225,24 @@ class AuthRepositoryImpl @Inject constructor(
 
             Result.success(sessionResult)
         } catch (e: CancellationException) {
+            if (signedInToFirebase) {
+                rollbackPartialSignIn()
+            }
             throw e
         } catch (_: FirebaseNetworkException) {
+            if (signedInToFirebase) rollbackPartialSignIn()
             Result.failure(
                 IllegalStateException("Sem conexão com a internet para login inicial.")
             )
         } catch (e: FirebaseFirestoreException) {
+            if (signedInToFirebase) rollbackPartialSignIn()
             Result.failure(IllegalStateException(mapFirestoreErrorToPortuguese(e)))
         } catch (_: FirebaseAuthException) {
             Result.failure(
                 IllegalStateException("Falha na autenticação com o Google. Tente novamente.")
             )
         } catch (e: Exception) {
+            if (signedInToFirebase) rollbackPartialSignIn()
             val isOfflineMessage = e.message?.contains("offline", ignoreCase = true) == true
             Result.failure(
                 IllegalStateException(
@@ -188,32 +256,220 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun checkUsernameAvailability(username: String): Result<Boolean> =
+        withContext(dispatchers.io) {
+            val normalized = normalizeUsername(username)
+            if (!GameRules.USERNAME_REGEX.matches(normalized)) {
+                return@withContext Result.success(false)
+            }
+            if (!networkMonitor.isCurrentlyOnline()) {
+                return@withContext Result.failure(
+                    IllegalStateException("Sem conexão para verificar disponibilidade do @username.")
+                )
+            }
+
+            try {
+                val snapshot = firestore.collection(USERNAMES_COLLECTION)
+                    .document(normalized)
+                    .get()
+                    .await()
+
+                val currentUid = firebaseAuth.currentUser?.uid
+                val isAvailable = !snapshot.exists() ||
+                    (currentUid != null && snapshot.getString("uid") == currentUid)
+                Result.success(isAvailable)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FirebaseFirestoreException) {
+                Result.failure(IllegalStateException(mapFirestoreErrorToPortuguese(e)))
+            } catch (_: Exception) {
+                Result.failure(
+                    IllegalStateException("Não foi possível verificar o @username agora. Tente novamente.")
+                )
+            }
+        }
+
+    override suspend fun completeOnboarding(
+        displayName: String,
+        username: String,
+        weeklyGoalType: WeeklyGoalType,
+        weeklyGoalTarget: Int
+    ): Result<UserProfile> = withContext(dispatchers.io) {
+        val firebaseUser = firebaseAuth.currentUser
+            ?: return@withContext Result.failure(
+                IllegalStateException("Sessão expirada. Faça login novamente com sua conta Google.")
+            )
+
+        val cleanedDisplayName = displayName.trim()
+        if (cleanedDisplayName.length !in GameRules.DISPLAY_NAME_MIN_LENGTH..GameRules.DISPLAY_NAME_MAX_LENGTH) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    "O nome deve ter entre ${GameRules.DISPLAY_NAME_MIN_LENGTH} e ${GameRules.DISPLAY_NAME_MAX_LENGTH} caracteres."
+                )
+            )
+        }
+
+        val normalizedUsername = normalizeUsername(username)
+        if (!GameRules.USERNAME_REGEX.matches(normalizedUsername)) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    "Use de 3 a 20 caracteres com letras minúsculas, números ou underline (_)."
+                )
+            )
+        }
+
+        if (weeklyGoalTarget <= 0) {
+            return@withContext Result.failure(
+                IllegalStateException("Escolha uma meta semanal válida.")
+            )
+        }
+
+        if (!networkMonitor.isCurrentlyOnline()) {
+            return@withContext Result.failure(
+                IllegalStateException("Conecte-se à internet para reservar seu @username e concluir o cadastro.")
+            )
+        }
+
+        val uid = firebaseUser.uid
+        val now = System.currentTimeMillis()
+        val existingLocal = userDao.getProfile(uid)
+        val createdAt = existingLocal?.createdAt ?: now
+        val monthKey = DateTimeKeys.currentMonthKey()
+
+        val profileEntity = UserProfileEntity(
+            uid = uid,
+            displayName = cleanedDisplayName,
+            username = normalizedUsername,
+            photoUrl = firebaseUser.photoUrl?.toString() ?: existingLocal?.photoUrl,
+            profileScore = existingLocal?.profileScore ?: 0,
+            currentStreak = existingLocal?.currentStreak ?: 0,
+            bestStreak = existingLocal?.bestStreak ?: 0,
+            lastWorkoutDate = existingLocal?.lastWorkoutDate,
+            weeklyGoalType = weeklyGoalType.name,
+            weeklyGoalTarget = weeklyGoalTarget,
+            lastWeeklyBonusWeekKey = existingLocal?.lastWeeklyBonusWeekKey,
+            currentMonthKey = monthKey,
+            currentMonthPoints = existingLocal?.currentMonthPoints ?: 0,
+            currentLeague = existingLocal?.currentLeague ?: League.BRONZE.name,
+            totalWorkouts = existingLocal?.totalWorkouts ?: 0,
+            totalPoints = existingLocal?.totalPoints ?: 0L,
+            totalActiveMinutes = existingLocal?.totalActiveMinutes ?: 0L,
+            isPublicRanking = existingLocal?.isPublicRanking ?: true,
+            createdAt = createdAt,
+            updatedAt = now
+        )
+
+        val existingModalities = userDao.getModalityProgress(uid)
+        val modalityEntities = if (existingModalities.size == 3) {
+            existingModalities
+        } else {
+            defaultModalityEntities(uid)
+        }
+
+        val userDto = profileEntity.toDto(modalityEntities)
+        val usernameLookupDto = UsernameLookupDto(
+            uid = uid,
+            createdAt = Timestamp(Date(now))
+        )
+
+        val usernameRef = firestore.collection(USERNAMES_COLLECTION).document(normalizedUsername)
+        val userRef = firestore.collection(USERS_COLLECTION).document(uid)
+
+        try {
+            firestore.runTransaction { transaction ->
+                val usernameSnapshot = transaction.get(usernameRef)
+                if (usernameSnapshot.exists() && usernameSnapshot.getString("uid") != uid) {
+                    throw UsernameAlreadyTakenException()
+                }
+                if (!usernameSnapshot.exists()) {
+                    transaction.set(usernameRef, usernameLookupDto)
+                }
+                transaction.set(userRef, userDto)
+            }.await()
+
+            database.withTransaction {
+                userDao.upsertProfile(profileEntity)
+                userDao.upsertModalityProgress(modalityEntities)
+            }
+            preferencesDataStore.setActiveUid(uid)
+
+            Result.success(profileEntity.toDomain(modalityEntities))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UsernameAlreadyTakenException) {
+            Result.failure(e)
+        } catch (e: FirebaseFirestoreException) {
+            val takenCause = e.cause as? UsernameAlreadyTakenException
+            if (takenCause != null) {
+                Result.failure(takenCause)
+            } else {
+                Result.failure(IllegalStateException(mapFirestoreErrorToPortuguese(e)))
+            }
+        } catch (e: Exception) {
+            val takenCause = e.cause as? UsernameAlreadyTakenException
+            if (takenCause != null) {
+                Result.failure(takenCause)
+            } else {
+                Result.failure(
+                    IllegalStateException("Não foi possível concluir seu cadastro agora. Tente novamente.")
+                )
+            }
+        }
+    }
+
     override suspend fun signOut() = withContext(dispatchers.io) {
+        runCatching { WorkManager.getInstance(appContext).cancelAllWork() }
         googleAuthClient.clearCredentialState()
         firebaseAuth.signOut()
         database.clearAllTables()
         preferencesDataStore.clearSessionData()
     }
 
-    private suspend fun trySyncRemoteProfileToLocal(
-        firebaseUser: FirebaseUser
-    ): AuthSessionResult? {
+    private suspend fun rollbackPartialSignIn() {
+        runCatching { firebaseAuth.signOut() }
+        runCatching { googleAuthClient.clearCredentialState() }
+        runCatching { preferencesDataStore.setActiveUid(null) }
+    }
+
+    private suspend fun clearRoomIfDifferentUser(incomingUid: String) {
+        val previousActiveUid = preferencesDataStore.getActiveUid()
+        val storedRoomUid = userDao.getAnyStoredUid()
+        val hasDifferentPrefUser = !previousActiveUid.isNullOrBlank() && previousActiveUid != incomingUid
+        val hasDifferentRoomUser = !storedRoomUid.isNullOrBlank() && storedRoomUid != incomingUid
+        if (hasDifferentPrefUser || hasDifferentRoomUser) {
+            database.clearAllTables()
+        }
+    }
+
+    private suspend fun fetchRemoteProfile(uid: String): RemoteProfileFetchResult {
         return try {
             val snapshot = firestore.collection(USERS_COLLECTION)
-                .document(firebaseUser.uid)
+                .document(uid)
                 .get()
                 .await()
 
             if (!snapshot.exists()) {
-                null
+                RemoteProfileFetchResult.NotFound
             } else {
-                val dto = snapshot.toObject(UserProfileDto::class.java) ?: return null
-                persistRemoteUserToRoom(firebaseUser.uid, dto)
+                val dto = snapshot.toObject(UserProfileDto::class.java)
+                if (dto != null) {
+                    RemoteProfileFetchResult.Found(dto)
+                } else {
+                    RemoteProfileFetchResult.Error(
+                        "Não foi possível interpretar os dados do perfil no servidor."
+                    )
+                }
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FirebaseFirestoreException) {
+            RemoteProfileFetchResult.Error(mapFirestoreErrorToPortuguese(e))
+        } catch (_: FirebaseNetworkException) {
+            RemoteProfileFetchResult.Error("Conecte-se à internet para carregar seu perfil.")
         } catch (_: Exception) {
-            null
+            RemoteProfileFetchResult.Error(
+                "Não foi possível carregar seu perfil no servidor. Tente novamente."
+            )
         }
     }
 
@@ -224,9 +480,36 @@ class AuthRepositoryImpl @Inject constructor(
         val profileEntity = dto.toEntity(fallbackUid = uid)
         val modalityEntities = dto.toModalityEntities(fallbackUid = uid)
 
-        userDao.upsertProfile(profileEntity)
-        userDao.upsertModalityProgress(modalityEntities)
+        database.withTransaction {
+            userDao.upsertProfile(profileEntity)
+            userDao.upsertModalityProgress(modalityEntities)
+        }
 
+        val now = System.currentTimeMillis()
+        restoreMonthlyHistory(uid)
+        val workoutsRestored = restoreRecentWorkouts(uid)
+        val socialRestored = restoreFriendsAndGroups(uid, now)
+
+        if (workoutsRestored) {
+            preferencesDataStore.setLastWorkoutSyncMillis(now)
+        }
+        if (socialRestored) {
+            preferencesDataStore.setLastSocialSyncMillis(now)
+        }
+
+        val domainProfile = profileEntity.toDomain(modalityEntities)
+        return if (domainProfile.isOnboardingCompleted) {
+            val hasInterrupted = workoutDao.getActiveOrInterruptedWorkout(uid) != null
+            AuthSessionResult.AuthenticatedComplete(
+                userProfile = domainProfile,
+                hasInterruptedWorkout = hasInterrupted
+            )
+        } else {
+            AuthSessionResult.NeedsOnboarding(domainProfile)
+        }
+    }
+
+    private suspend fun restoreMonthlyHistory(uid: String) {
         try {
             val historySnapshots = firestore.collection(USERS_COLLECTION)
                 .document(uid)
@@ -246,13 +529,97 @@ class AuthRepositoryImpl @Inject constructor(
         } catch (_: Exception) {
             // Non-blocking: monthly history can refresh later without blocking sign-in.
         }
+    }
 
-        val domainProfile = profileEntity.toDomain(modalityEntities)
-        return if (domainProfile.isOnboardingCompleted) {
-            AuthSessionResult.AuthenticatedComplete(domainProfile)
-        } else {
-            AuthSessionResult.NeedsOnboarding(domainProfile)
+    private suspend fun restoreRecentWorkouts(uid: String): Boolean {
+        return try {
+            val workoutsSnapshot = firestore.collection(WORKOUTS_COLLECTION)
+                .whereEqualTo("uid", uid)
+                .orderBy("startedAt", Query.Direction.DESCENDING)
+                .limit(RESTORE_WORKOUTS_LIMIT)
+                .get()
+                .await()
+
+            val workoutEntities = workoutsSnapshot.documents.mapNotNull { doc ->
+                doc.toObject(WorkoutDto::class.java)
+                    ?.toEntity(fallbackId = doc.id, fallbackUid = uid)
+            }
+            if (workoutEntities.isNotEmpty()) {
+                workoutDao.upsertWorkouts(workoutEntities)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Non-blocking: workouts restore is best-effort during sign-in.
+            false
         }
+    }
+
+    private suspend fun restoreFriendsAndGroups(uid: String, cachedAt: Long): Boolean {
+        var anySucceeded = false
+
+        // 1. Friends (hydrate in chunks of 30 due to Firestore whereIn limit)
+        try {
+            val friendLinksSnapshot = firestore.collection(USERS_COLLECTION)
+                .document(uid)
+                .collection(FRIENDS_SUBCOLLECTION)
+                .get()
+                .await()
+
+            val friendUids = friendLinksSnapshot.documents
+                .map { doc -> doc.getString("friendUid")?.takeIf { it.isNotBlank() } ?: doc.id }
+                .distinct()
+
+            val friendEntities = if (friendUids.isEmpty()) {
+                emptyList()
+            } else {
+                friendUids.chunked(FIRESTORE_WHERE_IN_LIMIT).flatMap { chunk ->
+                    val profilesSnapshot = firestore.collection(USERS_COLLECTION)
+                        .whereIn(FieldPath.documentId(), chunk)
+                        .get()
+                        .await()
+
+                    profilesSnapshot.documents.mapNotNull { doc ->
+                        doc.toObject(UserProfileDto::class.java)
+                            ?.toCachedFriendEntity(fallbackUid = doc.id, cachedAt = cachedAt)
+                    }
+                }
+            }
+
+            socialCacheDao.replaceFriends(friendEntities)
+            anySucceeded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Non-blocking: social cache can refresh later.
+        }
+
+        // 2. Groups where the user is a member
+        try {
+            val groupsSnapshot = firestore.collection(GROUPS_COLLECTION)
+                .whereArrayContains("memberUids", uid)
+                .get()
+                .await()
+
+            val groupEntities = groupsSnapshot.documents.mapNotNull { doc ->
+                doc.toObject(GroupDto::class.java)?.toCachedGroupEntity(
+                    fallbackGroupId = doc.id,
+                    isMember = true,
+                    currentUserRank = null,
+                    cachedAt = cachedAt
+                )
+            }
+
+            socialCacheDao.replaceMyGroups(groupEntities)
+            anySucceeded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Non-blocking: groups cache can refresh later.
+        }
+
+        return anySucceeded
     }
 
     private suspend fun createInitialLocalSession(firebaseUser: FirebaseUser): UserProfile {
@@ -283,11 +650,16 @@ class AuthRepositoryImpl @Inject constructor(
         )
         val modalityEntities = defaultModalityEntities(firebaseUser.uid)
 
-        userDao.upsertProfile(profileEntity)
-        userDao.upsertModalityProgress(modalityEntities)
+        database.withTransaction {
+            userDao.upsertProfile(profileEntity)
+            userDao.upsertModalityProgress(modalityEntities)
+        }
 
         return profileEntity.toDomain(modalityEntities)
     }
+
+    private fun normalizeUsername(raw: String): String =
+        raw.trim().removePrefix("@").lowercase()
 
     private fun mapFirestoreErrorToPortuguese(error: FirebaseFirestoreException): String {
         val offlineByMessage = error.message?.contains("offline", ignoreCase = true) == true
@@ -299,12 +671,18 @@ class AuthRepositoryImpl @Inject constructor(
             error.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
                 "Tempo esgotado ao conectar com o servidor. Tente novamente."
             else ->
-                "Não foi possível carregar seu perfil no servidor. Tente novamente."
+                "Não foi possível acessar seus dados no servidor. Tente novamente."
         }
     }
 
     private companion object {
+        const val USERNAMES_COLLECTION = "usernames"
         const val USERS_COLLECTION = "users"
         const val MONTHLY_HISTORY_SUBCOLLECTION = "monthly_history"
+        const val FRIENDS_SUBCOLLECTION = "friends"
+        const val WORKOUTS_COLLECTION = "workouts"
+        const val GROUPS_COLLECTION = "groups"
+        const val RESTORE_WORKOUTS_LIMIT = 50L
+        const val FIRESTORE_WHERE_IN_LIMIT = 30
     }
 }

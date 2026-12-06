@@ -108,7 +108,7 @@ fun SplashView(
             when {
                 uiState.isOfflineBlocked -> {
                     Text(
-                        text = "Conecte-se à internet para carregar seu perfil.",
+                        text = uiState.errorMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

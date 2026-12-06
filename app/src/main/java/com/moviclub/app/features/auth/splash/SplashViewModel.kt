@@ -57,7 +57,11 @@ class SplashViewModel @Inject constructor(
 
                 is AuthSessionResult.AuthenticatedComplete -> {
                     _uiState.update { it.copy(isCheckingSession = false) }
-                    _effects.send(SplashEffect.NavigateToHome)
+                    _effects.send(
+                        SplashEffect.NavigateToHome(
+                            hasInterruptedWorkout = sessionResult.hasInterruptedWorkout
+                        )
+                    )
                 }
 
                 is AuthSessionResult.NeedsOnboarding -> {
@@ -65,9 +69,13 @@ class SplashViewModel @Inject constructor(
                     _effects.send(SplashEffect.NavigateToOnboarding)
                 }
 
-                AuthSessionResult.OfflineProfileMissing -> {
+                is AuthSessionResult.OfflineOrError -> {
                     _uiState.update {
-                        it.copy(isCheckingSession = false, isOfflineBlocked = true)
+                        it.copy(
+                            isCheckingSession = false,
+                            isOfflineBlocked = true,
+                            errorMessage = sessionResult.message
+                        )
                     }
                 }
             }

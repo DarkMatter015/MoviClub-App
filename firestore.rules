@@ -1,0 +1,132 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Unicidade de @username
+    match /usernames/{username} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && request.resource.data.uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Perfis de usuário
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid);
+
+      match /monthly_history/{monthKey} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(uid);
+      }
+
+      match /friends/{friendUid} {
+        allow read: if isSignedIn();
+        // Aceite/remoção de amizade atualiza os dois lados
+        allow write: if isOwner(uid) || isOwner(friendUid);
+      }
+    }
+
+    // Solicitações de amizade
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn()
+                 && (resource == null
+                     || resource.data.fromUid == request.auth.uid
+                     || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn()
+                  && (resource.data.fromUid == request.auth.uid
+                      || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn()
+                    && request.resource.data.fromUid == request.auth.uid
+                    && request.resource.data.toUid != request.auth.uid
+                    && request.resource.data.status == 'PENDING';
+      allow update: if isSignedIn()
+                    && resource.data.toUid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+                    && request.resource.data.status in ['ACCEPTED', 'DECLINED'];
+      allow delete: if isSignedIn()
+                    && (resource.data.fromUid == request.auth.uid
+                        || resource.data.toUid == request.auth.uid);
+    }
+
+    // Treinos individuais: IMUTÁVEIS após sincronização (edição/exclusão só local enquanto PENDING/FAILED)
+    match /workouts/{workoutId} {
+      allow get: if isSignedIn()
+                 && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.points >= 0;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Rankings mensais (Global / Liga / Amigos)
+    match /monthly_rankings/{monthKey}/entries/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid) && request.resource.data.uid == uid;
+    }
+
+    // Mapeamento de códigos de convite (permite entrar em grupo privado sem expor listagem)
+    match /group_invite_codes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+                    && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn()
+                    && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Grupos privados e públicos
+    match /groups/{groupId} {
+      // get autenticado permite validar/entrar em grupo privado após resolver o inviteCode;
+      // list bloqueia enumeração de grupos privados para não-membros.
+      allow get: if isSignedIn();
+      allow list: if isSignedIn()
+                  && (resource.data.isPublic == true
+                      || request.auth.uid in resource.data.memberUids);
+      allow create: if isSignedIn()
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.auth.uid in request.resource.data.memberUids
+                    && request.resource.data.membersCount == 1;
+      allow update: if isSignedIn()
+                    && (resource.data.ownerUid == request.auth.uid
+                        || (request.resource.data.diff(resource.data).affectedKeys()
+                              .hasOnly(['memberUids', 'membersCount'])
+                            && (
+                              // Entrar no grupo: adiciona apenas o próprio uid (+1)
+                              (!(request.auth.uid in resource.data.memberUids)
+                               && request.auth.uid in request.resource.data.memberUids
+                               && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+                               && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+                               && request.resource.data.membersCount == resource.data.membersCount + 1)
+                              ||
+                              // Sair do grupo: remove apenas o próprio uid (-1)
+                              (request.auth.uid in resource.data.memberUids
+                               && !(request.auth.uid in request.resource.data.memberUids)
+                               && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+                               && resource.data.memberUids.hasAll(request.resource.data.memberUids)
+                               && request.resource.data.membersCount == resource.data.membersCount - 1)
+                            )));
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /rankings/{monthKey}/entries/{uid} {
+        allow read: if isSignedIn()
+                    && (get(/databases/$(database)/documents/groups/$(groupId)).data.isPublic == true
+                        || request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
+        allow write: if isOwner(uid)
+                     && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+      }
+    }
+  }
+}

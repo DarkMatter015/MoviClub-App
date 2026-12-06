@@ -32,6 +32,7 @@ class LoginViewModel @Inject constructor(
             LoginAction.ContinueWithGoogleClicked -> startGoogleSignIn()
             is LoginAction.GoogleIdTokenReceived -> authenticateWithFirebase(action.idToken)
             LoginAction.GoogleSignInCancelled -> onSignInCancelled()
+            LoginAction.GoogleCredentialRequestAborted -> resetLoadingState()
             is LoginAction.GoogleSignInFailed -> onSignInError(action.message)
         }
     }
@@ -77,12 +78,8 @@ class LoginViewModel @Inject constructor(
                             _effects.send(LoginEffect.NavigateToOnboarding)
                         }
 
-                        AuthSessionResult.OfflineProfileMissing -> {
-                            _effects.send(
-                                LoginEffect.ShowMessage(
-                                    "Sem conexão com a internet para login inicial."
-                                )
-                            )
+                        is AuthSessionResult.OfflineOrError -> {
+                            _effects.send(LoginEffect.ShowMessage(session.message))
                         }
 
                         AuthSessionResult.Unauthenticated -> {
@@ -111,6 +108,10 @@ class LoginViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = false, isRestoringData = false) }
             _effects.send(LoginEffect.ShowMessage("Login cancelado."))
         }
+    }
+
+    private fun resetLoadingState() {
+        _uiState.update { it.copy(isLoading = false, isRestoringData = false) }
     }
 
     private fun onSignInError(message: String) {

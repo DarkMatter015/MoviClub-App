@@ -20,4 +20,13 @@ object GameRules {
     const val GOLD_MIN_POINTS = 1500
     const val GOLD_MAX_POINTS = 2999
     const val DIAMOND_MIN_POINTS = 3000
+
+    val WEEKLY_WORKOUTS_PRESETS: List<Int> = listOf(2, 3, 4, 5, 6, 7)
+    val WEEKLY_POINTS_PRESETS: List<Int> = listOf(300, 500, 800, 1000, 1500)
+
+    const val DISPLAY_NAME_MIN_LENGTH = 2
+    const val DISPLAY_NAME_MAX_LENGTH = 40
+    const val USERNAME_MIN_LENGTH = 3
+    const val USERNAME_MAX_LENGTH = 20
+    val USERNAME_REGEX: Regex = Regex("^[a-z0-9_]{3,20}$")
 }

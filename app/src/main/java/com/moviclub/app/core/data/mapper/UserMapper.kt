@@ -1,17 +1,21 @@
 package com.moviclub.app.core.data.mapper
 
+import com.google.firebase.Timestamp
 import com.moviclub.app.core.data.local.entity.ModalityProgressEntity
 import com.moviclub.app.core.data.local.entity.MonthlyHistoryEntity
 import com.moviclub.app.core.data.local.entity.UserProfileEntity
+import com.moviclub.app.core.data.remote.dto.ModalityStatsDto
 import com.moviclub.app.core.data.remote.dto.UserMonthlyHistoryDto
 import com.moviclub.app.core.data.remote.dto.UserProfileDto
 import com.moviclub.app.core.domain.GameRules
+import com.moviclub.app.core.domain.calculator.LevelCalculator
 import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
 import com.moviclub.app.core.domain.model.UserProfile
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.util.DateTimeKeys
+import java.util.Date
 
 fun UserProfileEntity.toDomain(
     modalityEntities: List<ModalityProgressEntity>
@@ -20,13 +24,18 @@ fun UserProfileEntity.toDomain(
     val progressMap = Modality.entries.associateWith { modality ->
         val saved = entityByModality[modality.name]
         if (saved != null) {
+            val xp = saved.xp.coerceAtLeast(0L)
+            val workoutsCount = saved.workoutsCount.coerceAtLeast(0)
+            val level = LevelCalculator.levelFor(xp = xp, workoutsCount = workoutsCount)
             ModalityProgress(
                 modality = modality,
-                xp = saved.xp,
-                level = saved.level.coerceAtLeast(1),
-                workoutsCount = saved.workoutsCount,
-                totalMinutes = saved.totalMinutes,
-                totalDistanceMeters = saved.totalDistanceMeters
+                xp = xp,
+                level = level,
+                xpIntoLevel = if (level == 0) 0L else xp % GameRules.XP_PER_LEVEL,
+                xpForNextLevel = GameRules.XP_PER_LEVEL,
+                workoutsCount = workoutsCount,
+                totalMinutes = saved.totalMinutes.coerceAtLeast(0L),
+                totalDistanceMeters = saved.totalDistanceMeters.coerceAtLeast(0.0)
             )
         } else {
             ModalityProgress(modality = modality)
@@ -96,17 +105,58 @@ fun UserProfileDto.toModalityEntities(fallbackUid: String): List<ModalityProgres
     return Modality.entries.map { modality ->
         val dto = modalityStats[modality.name]
         val xp = (dto?.xp ?: 0L).coerceAtLeast(0L)
-        val computedLevel = ((xp / GameRules.XP_PER_LEVEL).toInt() + 1).coerceAtLeast(1)
+        val workoutsCount = (dto?.workoutsCount ?: 0).coerceAtLeast(0)
+        val computedLevel = LevelCalculator.levelFor(xp = xp, workoutsCount = workoutsCount)
         ModalityProgressEntity(
             uid = resolvedUid,
             modality = modality.name,
             xp = xp,
-            level = dto?.level?.coerceAtLeast(1) ?: computedLevel,
-            workoutsCount = (dto?.workoutsCount ?: 0).coerceAtLeast(0),
+            level = computedLevel,
+            workoutsCount = workoutsCount,
             totalMinutes = (dto?.totalMinutes ?: 0L).coerceAtLeast(0L),
             totalDistanceMeters = (dto?.totalDistanceMeters ?: 0.0).coerceAtLeast(0.0)
         )
     }
+}
+
+fun UserProfileEntity.toDto(
+    modalityEntities: List<ModalityProgressEntity>
+): UserProfileDto {
+    val entityByModality = modalityEntities.associateBy { it.modality }
+    val modalityStats = Modality.entries.associate { modality ->
+        val saved = entityByModality[modality.name]
+        modality.name to ModalityStatsDto(
+            xp = saved?.xp ?: 0L,
+            level = saved?.level ?: 0,
+            workoutsCount = saved?.workoutsCount ?: 0,
+            totalMinutes = saved?.totalMinutes ?: 0L,
+            totalDistanceMeters = saved?.totalDistanceMeters ?: 0.0
+        )
+    }
+
+    return UserProfileDto(
+        uid = uid,
+        displayName = displayName,
+        username = username,
+        photoUrl = photoUrl,
+        profileScore = profileScore,
+        currentStreak = currentStreak,
+        bestStreak = bestStreak,
+        lastWorkoutDate = lastWorkoutDate,
+        weeklyGoalType = weeklyGoalType,
+        weeklyGoalTarget = weeklyGoalTarget,
+        lastWeeklyBonusWeekKey = lastWeeklyBonusWeekKey,
+        currentMonthKey = currentMonthKey,
+        currentMonthPoints = currentMonthPoints,
+        currentLeague = currentLeague,
+        totalWorkouts = totalWorkouts,
+        totalPoints = totalPoints,
+        totalActiveMinutes = totalActiveMinutes,
+        modalityStats = modalityStats,
+        isPublicOnGlobalRanking = isPublicRanking,
+        createdAt = Timestamp(Date(createdAt)),
+        updatedAt = Timestamp(Date(updatedAt))
+    )
 }
 
 fun defaultModalityEntities(uid: String): List<ModalityProgressEntity> =
@@ -115,7 +165,7 @@ fun defaultModalityEntities(uid: String): List<ModalityProgressEntity> =
             uid = uid,
             modality = modality.name,
             xp = 0L,
-            level = 1,
+            level = 0,
             workoutsCount = 0,
             totalMinutes = 0L,
             totalDistanceMeters = 0.0

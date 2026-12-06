@@ -12,6 +12,7 @@ sealed interface LoginAction {
     data object ContinueWithGoogleClicked : LoginAction
     data class GoogleIdTokenReceived(val idToken: String) : LoginAction
     data object GoogleSignInCancelled : LoginAction
+    data object GoogleCredentialRequestAborted : LoginAction
     data class GoogleSignInFailed(val message: String) : LoginAction
 }
 

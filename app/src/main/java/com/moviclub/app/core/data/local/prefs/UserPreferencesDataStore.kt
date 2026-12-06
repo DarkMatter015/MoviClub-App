@@ -67,6 +67,48 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    suspend fun setSensorSensitivity(sensitivity: String) {
+        dataStore.edit { prefs ->
+            prefs[SENSOR_SENSITIVITY] = sensitivity
+        }
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEEP_SCREEN_ON] = enabled
+        }
+    }
+
+    suspend fun setWorkoutFeedbackHaptics(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[WORKOUT_FEEDBACK_HAPTICS] = enabled
+        }
+    }
+
+    suspend fun setNotifyStreakReminder(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[NOTIFY_STREAK_REMINDER] = enabled
+        }
+    }
+
+    suspend fun setNotifyRankingAlerts(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[NOTIFY_RANKING_ALERTS] = enabled
+        }
+    }
+
+    suspend fun setLastSocialSyncMillis(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[LAST_SOCIAL_SYNC_MILLIS] = timestampMillis
+        }
+    }
+
+    suspend fun setLastWorkoutSyncMillis(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[LAST_WORKOUT_SYNC_MILLIS] = timestampMillis
+        }
+    }
+
     suspend fun clearSessionData() {
         dataStore.edit { prefs ->
             prefs.remove(ACTIVE_UID)
