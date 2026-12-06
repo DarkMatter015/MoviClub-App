@@ -2,6 +2,7 @@ package com.moviclub.app.features.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,17 +28,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.moviclub.app.core.domain.GameRules
+import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.domain.model.WeeklyGoalType
+import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.home.components.SectionHeading
 
 @Composable
 fun HomeView(
+    uiState: HomeUiState,
     onStartWorkout: (Modality) -> Unit,
     onOpenTraining: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Row(
@@ -45,18 +53,58 @@ fun HomeView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("MOVICLUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                Text("Bom dia, atleta.", style = MaterialTheme.typography.headlineMedium)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "MOVICLUB",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "Olá, ${uiState.firstName}.",
+                    style = MaterialTheme.typography.headlineMedium
+                )
             }
-            Text(
-                "🔥 0 dias",
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                style = MaterialTheme.typography.labelLarge
-            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (uiState.pendingSyncCount > 0) {
+                    Text(
+                        text = "${uiState.pendingSyncCount} pendente(s)",
+                        modifier = Modifier
+                            .background(MoviClubTheme.colors.warning.copy(alpha = 0.14f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = MoviClubTheme.colors.warning,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                val streakModifier = if (uiState.trainedToday) {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                } else {
+                    Modifier
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .background(MaterialTheme.colorScheme.surface, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                }
+                Text(
+                    text = "🔥 ${uiState.effectiveStreak} ${if (uiState.effectiveStreak == 1) "dia" else "dias"}",
+                    modifier = streakModifier,
+                    color = if (uiState.trainedToday) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
 
         Card(
@@ -80,7 +128,9 @@ fun HomeView(
                 )
                 Button(
                     onClick = onOpenTraining,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
@@ -90,17 +140,24 @@ fun HomeView(
                     Text("COMEÇAR TREINO", fontWeight = FontWeight.Bold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Modality.values().forEach { modality ->
+                    Modality.entries.forEach { modality ->
                         OutlinedButton(
                             onClick = { onStartWorkout(modality) },
                             modifier = Modifier.weight(1f),
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)
+                            ),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
-                            Text(modality.displayName, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                modality.displayName,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                 }
@@ -118,22 +175,52 @@ fun HomeView(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val progressText = when (uiState.weeklyGoalType) {
+                        WeeklyGoalType.WORKOUTS_COUNT ->
+                            "${uiState.weeklyCurrentProgress} de ${uiState.weeklyGoalTarget} treinos"
+                        WeeklyGoalType.POINTS ->
+                            "${uiState.weeklyCurrentProgress} de ${uiState.weeklyGoalTarget} pts"
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        Text("0 de 3 treinos", style = MaterialTheme.typography.titleMedium)
-                        Text("+100 pts de bônus", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+                        Text(progressText, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (uiState.isWeeklyGoalCompleted) {
+                                "Meta concluída! +${GameRules.WEEKLY_GOAL_BONUS_POINTS} pts"
+                            } else {
+                                "+${GameRules.WEEKLY_GOAL_BONUS_POINTS} pts de bônus"
+                            },
+                            color = if (uiState.isWeeklyGoalCompleted) {
+                                MoviClubTheme.colors.success
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                     LinearProgressIndicator(
-                        progress = { 0f },
-                        modifier = Modifier.fillMaxWidth().height(7.dp),
-                        color = MaterialTheme.colorScheme.secondary,
+                        progress = { uiState.weeklyProgressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp),
+                        color = if (uiState.isWeeklyGoalCompleted) {
+                            MoviClubTheme.colors.success
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
-                        "Sua meta semanal começa com o primeiro movimento.",
+                        text = if (uiState.weeklyCurrentProgress == 0) {
+                            "Sua meta semanal começa com o primeiro movimento."
+                        } else if (uiState.isWeeklyGoalCompleted) {
+                            "Parabéns! Bônus semanal garantido no ranking mensal."
+                        } else {
+                            "Continue no ritmo para destravar +${GameRules.WEEKLY_GOAL_BONUS_POINTS} pts esta semana."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -149,16 +236,40 @@ fun HomeView(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("LIGA BRONZE", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
-                        Text("A temporada está aberta.", style = MaterialTheme.typography.titleMedium)
-                        Text("Treine para entrar no ranking.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "LIGA ${uiState.currentLeague.displayName.uppercase()}",
+                            color = MaterialTheme.colorScheme.secondary,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(
+                            text = if (uiState.currentMonthPoints > 0) {
+                                "${uiState.currentMonthPoints} pts neste mês"
+                            } else {
+                                "A temporada está aberta."
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (uiState.currentMonthPoints > 0) {
+                                "Continue somando pontos para subir de liga."
+                            } else {
+                                "Treine para entrar no ranking."
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text("—", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = if (uiState.currentMonthPoints > 0) "${uiState.currentMonthPoints}" else "—",
+                        style = MoviClubTheme.telemetry.large,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -169,5 +280,20 @@ fun HomeView(
 @Preview(showBackground = true)
 @Composable
 private fun HomeViewPreview() {
-    HomeView(onStartWorkout = {}, onOpenTraining = {})
+    MoviClubTheme {
+        HomeView(
+            uiState = HomeUiState(
+                firstName = "Lucas",
+                effectiveStreak = 4,
+                trainedToday = true,
+                weeklyGoalType = WeeklyGoalType.WORKOUTS_COUNT,
+                weeklyGoalTarget = 3,
+                weeklyCurrentProgress = 2,
+                currentLeague = League.SILVER,
+                currentMonthPoints = 620
+            ),
+            onStartWorkout = {},
+            onOpenTraining = {}
+        )
+    }
 }

@@ -18,7 +18,9 @@ private val MoviClubColorScheme = lightColorScheme(
     primary = DeepGraphite,
     onPrimary = PureWhite,
     secondary = CompetitionOrange,
-    onSecondary = DeepGraphite,
+    onSecondary = PureWhite,
+    secondaryContainer = SoftPeach,
+    onSecondaryContainer = BurntOrange,
     background = OffWhite,
     onBackground = DeepGraphite,
     surface = PureWhite,
@@ -31,13 +33,17 @@ private val MoviClubColorScheme = lightColorScheme(
 
 private val MoviClubTypography = Typography().let { base ->
     base.copy(
+        displaySmall = base.displaySmall.copy(
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-1.0).sp
+        ),
         headlineLarge = base.headlineLarge.copy(
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-1.2).sp
+            letterSpacing = (-0.8).sp
         ),
         headlineMedium = base.headlineMedium.copy(
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.8).sp
+            letterSpacing = (-0.6).sp
         ),
         titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
         titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold)

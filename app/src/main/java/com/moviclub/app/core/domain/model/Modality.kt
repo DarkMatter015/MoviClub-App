@@ -9,5 +9,10 @@ enum class Modality(
 ) {
     WALKING("Caminhada", GameRules.WALKING_MULTIPLIER, true),
     RUNNING("Corrida", GameRules.RUNNING_MULTIPLIER, true),
-    GYM("Academia", GameRules.GYM_MULTIPLIER, false)
+    GYM("Academia", GameRules.GYM_MULTIPLIER, false);
+
+    companion object {
+        fun fromNameOrDefault(value: String?): Modality =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: WALKING
+    }
 }

@@ -11,5 +11,10 @@ enum class SyncStatus {
     SYNCED,
 
     /** Erro permanente (ex.: permissão/validação). */
-    FAILED
+    FAILED;
+
+    companion object {
+        fun fromNameOrDefault(value: String?): SyncStatus =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PENDING
+    }
 }
