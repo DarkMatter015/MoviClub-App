@@ -178,6 +178,7 @@ features/home/
 ### 7.1 Dependências Necessárias (`gradle/libs.versions.toml` e `app/build.gradle.kts`)
 
 * **Já configurados:** Compose BOM, Material 3, Material Icons Extended, Navigation Compose `2.9.0`, Lifecycle Runtime Compose, plugin `com.google.gms.google-services` (`4.6.0`) + `app/google-services.json`.
+* **Firebase & SHA-1 por máquina:** todo desenvolvedor que for compilar/testar o app em outra máquina deve cadastrar o `SHA-1` (e `SHA-256`) da própria `debug.keystore` no Firebase Console (veja [FIREBASE_SETUP.md](FIREBASE_SETUP.md)).
 * **A adicionar na implementação:**
   * `buildFeatures { compose = true; buildConfig = true }` em `app/build.gradle.kts`.
   * **Kotlinx Serialization** (`org.jetbrains.kotlin.plugin.serialization` + `kotlinx-serialization-json`) para rotas Type-Safe e JSON das amostras de intensidade.
