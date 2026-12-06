@@ -69,6 +69,7 @@ More details are available in [CODE_RULES_GUIDELINE.md](docs/CODE_RULES_GUIDELIN
 ## Project Documents
 
 - [Architecture and code rules](docs/CODE_RULES_GUIDELINE.md)
+- [Firebase setup and developer SHA-1 guide](docs/FIREBASE_SETUP.md)
 - [Functional and technical requirements](docs/REQUIREMENTS.md)
 - [Screen specification](docs/SCREENS.md)
 - [Database and domain model](docs/DATABASE.md)
