@@ -54,7 +54,9 @@ private val MoviClubTypography = Typography().let { base ->
 @Immutable
 data class MoviClubExtendedColors(
     val success: Color,
-    val warning: Color
+    val successContainer: Color,
+    val warning: Color,
+    val warningContainer: Color
 )
 
 /**
@@ -92,7 +94,12 @@ private val MoviClubTelemetry = MoviClubTelemetryTypography(
 )
 
 private val LocalMoviClubColors = staticCompositionLocalOf {
-    MoviClubExtendedColors(success = ConsistencyGreen, warning = LeagueAmber)
+    MoviClubExtendedColors(
+        success = ConsistencyGreen,
+        successContainer = SoftMint,
+        warning = LeagueAmber,
+        warningContainer = SoftAmber
+    )
 }
 
 private val LocalMoviClubTelemetry = staticCompositionLocalOf { MoviClubTelemetry }
@@ -109,7 +116,12 @@ object MoviClubTheme {
 @Composable
 fun MoviClubTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalMoviClubColors provides MoviClubExtendedColors(success = ConsistencyGreen, warning = LeagueAmber),
+        LocalMoviClubColors provides MoviClubExtendedColors(
+            success = ConsistencyGreen,
+            successContainer = SoftMint,
+            warning = LeagueAmber,
+            warningContainer = SoftAmber
+        ),
         LocalMoviClubTelemetry provides MoviClubTelemetry
     ) {
         MaterialTheme(

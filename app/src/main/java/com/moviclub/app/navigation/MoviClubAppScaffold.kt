@@ -29,7 +29,8 @@ fun MoviClubAppScaffold(
 ) {
     val backStackEntry = navController.currentBackStackEntryAsState().value
     val currentDestination = backStackEntry?.destination
-    val showBottomBar = currentDestination?.route in BottomNavItem.values().map { it.route }
+    val currentBaseRoute = currentDestination?.route?.substringBefore("?")
+    val showBottomBar = currentBaseRoute in BottomNavItem.entries.map { it.route }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -37,8 +38,10 @@ fun MoviClubAppScaffold(
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    BottomNavItem.values().forEach { item ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
+                    BottomNavItem.entries.forEach { item ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route?.substringBefore("?") == item.route
+                        } == true
                         NavigationBarItem(
                             selected = selected,
                             onClick = {

@@ -2,6 +2,12 @@ package com.moviclub.app.core.di
 
 import com.moviclub.app.core.data.repository.AuthRepository
 import com.moviclub.app.core.data.repository.AuthRepositoryImpl
+import com.moviclub.app.core.data.repository.ChatRepository
+import com.moviclub.app.core.data.repository.ChatRepositoryImpl
+import com.moviclub.app.core.data.repository.FeedRepository
+import com.moviclub.app.core.data.repository.FeedRepositoryImpl
+import com.moviclub.app.core.data.repository.SocialRepository
+import com.moviclub.app.core.data.repository.SocialRepositoryImpl
 import com.moviclub.app.core.sync.ConnectivityNetworkMonitor
 import com.moviclub.app.core.sync.NetworkMonitor
 import com.moviclub.app.core.util.DefaultDispatcherProvider
@@ -21,6 +27,24 @@ abstract class RepositoryModule {
     abstract fun bindAuthRepository(
         impl: AuthRepositoryImpl
     ): AuthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindFeedRepository(
+        impl: FeedRepositoryImpl
+    ): FeedRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSocialRepository(
+        impl: SocialRepositoryImpl
+    ): SocialRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindChatRepository(
+        impl: ChatRepositoryImpl
+    ): ChatRepository
 
     @Binds
     @Singleton

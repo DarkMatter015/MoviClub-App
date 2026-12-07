@@ -51,3 +51,42 @@ data class FriendRequestDto(
     val status: String = "PENDING",
     val createdAt: Timestamp = Timestamp.now()
 )
+
+data class FeedPostDto(
+    val id: String = "",
+    val authorUid: String = "",
+    val authorDisplayName: String = "",
+    val authorUsername: String = "",
+    val authorPhotoUrl: String? = null,
+    val authorLeague: String = "BRONZE",
+    val workoutId: String = "",
+    val modality: String = "WALKING",
+    val activeDurationSec: Long = 0L,
+    val distanceMeters: Double = 0.0,
+    val points: Int = 0,
+    val weeklyBonusAwarded: Int = 0,
+    val effectiveStreak: Int = 0,
+    val caption: String = "",
+    val photoBase64: String? = null,
+    val visibility: String = "FRIENDS",
+    val badges: List<String> = emptyList(),
+    val reactions: Map<String, String> = emptyMap(),
+    val createdAt: Timestamp = Timestamp.now()
+)
+
+data class ChatThreadDto(
+    val id: String = "",
+    val participantUids: List<String> = emptyList(),
+    val lastMessageText: String = "",
+    val lastMessageSenderUid: String = "",
+    val lastMessageAt: Timestamp = Timestamp.now()
+)
+
+data class ChatMessageDto(
+    val id: String = "",
+    val chatId: String = "",
+    val senderUid: String = "",
+    val text: String = "",
+    val reactions: Map<String, String> = emptyMap(),
+    val createdAt: Timestamp = Timestamp.now()
+)
