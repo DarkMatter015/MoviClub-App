@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="off_white">#FAFAFA</color>
+    <color name="midnight_bg">#0B1120</color>
     <color name="deep_graphite">#0F172A</color>
     <color name="competition_orange">#F97316</color>
 </resources>

@@ -14,6 +14,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.moviclub.app.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -112,6 +113,10 @@ class GoogleAuthClient @Inject constructor(
     }
 
     private fun resolveWebClientId(context: Context): String? {
+        runCatching {
+            context.getString(R.string.default_web_client_id).trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+
         val resources = context.resources
         val pkg = context.packageName
 

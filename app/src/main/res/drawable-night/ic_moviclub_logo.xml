@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Left rising stride leg of the stylized 'M' (Off White for dark mode) -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M18,72 L30,24 L42,24 L30,72 Z" />
+
+    <!-- Right stride leg (Off White for dark mode) -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M54,72 L66,24 L78,24 L66,72 Z" />
+
+    <!-- High-energy center kinetic pulse chevron (Competition Orange) -->
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M34,24 L46,24 L52,50 L62,24 L72,24 L54,68 L45,68 Z" />
+
+    <!-- Subtle forward pace bar accent -->
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M18,76 L42,76 L40,81 L16,81 Z" />
+</vector>
