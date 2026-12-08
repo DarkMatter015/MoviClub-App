@@ -1,0 +1,89 @@
+package com.moviclub.app.features.home
+
+import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.domain.model.Workout
+import com.moviclub.app.features.home.components.buildWeekTimeline
+import com.moviclub.app.features.home.components.formatFirstName
+import com.moviclub.app.features.home.components.formatFriendsTodaySummary
+import com.moviclub.app.features.home.components.formatHourMinute
+import com.moviclub.app.features.home.components.formatOfflineCacheLabel
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeUiMappersTest {
+
+    @Test
+    fun formatFirstName_extractsFirstWordOrFallback() {
+        assertEquals("Allan", formatFirstName("Allan Silva"))
+        assertEquals("Atleta", formatFirstName("   "))
+    }
+
+    @Test
+    fun formatFriendsTodaySummary_handlesEmptyOneTwoAndManyFriends() {
+        assertEquals("Nenhum amigo treinou hoje ainda", formatFriendsTodaySummary(emptyList()))
+        assertEquals(
+            "Ana treinou hoje",
+            formatFriendsTodaySummary(listOf(ActiveFriendSummary("1", "Ana Paula")))
+        )
+        assertEquals(
+            "Ana e Lucas treinaram hoje",
+            formatFriendsTodaySummary(
+                listOf(
+                    ActiveFriendSummary("1", "Ana Paula"),
+                    ActiveFriendSummary("2", "Lucas Lima")
+                )
+            )
+        )
+        assertEquals(
+            "Ana, Lucas e +2 treinaram hoje",
+            formatFriendsTodaySummary(
+                listOf(
+                    ActiveFriendSummary("1", "Ana Paula"),
+                    ActiveFriendSummary("2", "Lucas Lima"),
+                    ActiveFriendSummary("3", "Bruno Costa"),
+                    ActiveFriendSummary("4", "Carla Souza")
+                )
+            )
+        )
+    }
+
+    @Test
+    fun offlineFormatters_handleTimestampAndNull() {
+        assertNull(formatHourMinute(0L))
+        assertEquals("Offline • Atualizado às 14:20", formatOfflineCacheLabel("14:20"))
+        assertEquals("Offline • Dados em cache", formatOfflineCacheLabel(null))
+    }
+
+    @Test
+    fun buildWeekTimeline_marksWorkoutsAndTodayCorrectly() {
+        val zone = ZoneOffset.UTC
+        val wednesday = LocalDate.of(2026, 12, 9) // Quarta-feira
+        val mondayMillis = LocalDate.of(2026, 12, 7).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val timeline = buildWeekTimeline(
+            workouts = listOf(
+                Workout("w1", Modality.WALKING, 1200, 1500.0, 1.5, startedAt = mondayMillis, points = 80)
+            ),
+            today = wednesday,
+            zoneId = zone
+        )
+
+        assertEquals(7, timeline.size)
+        assertTrue(timeline[0].hasWorkout) // Segunda
+        assertFalse(timeline[0].isToday)
+        assertTrue(timeline[2].isToday) // Quarta
+        assertFalse(timeline[2].hasWorkout)
+    }
+
+    @Test
+    fun weeklyProgressFraction_clampsBetweenZeroAndOne() {
+        assertEquals(0.5f, HomeUiState(weeklyCurrentProgress = 2, weeklyGoalTarget = 4).weeklyProgressFraction)
+        assertEquals(1f, HomeUiState(weeklyCurrentProgress = 6, weeklyGoalTarget = 4).weeklyProgressFraction)
+        assertEquals(0f, HomeUiState(weeklyCurrentProgress = 2, weeklyGoalTarget = 0).weeklyProgressFraction)
+    }
+}

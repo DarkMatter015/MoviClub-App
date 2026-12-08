@@ -15,7 +15,7 @@ import com.moviclub.app.features.auth.LoginRoute
 import com.moviclub.app.features.auth.OnboardingRoute
 import com.moviclub.app.features.auth.SplashRoute
 import com.moviclub.app.features.auth.authGraph
-import com.moviclub.app.features.home.HomeRoute
+import com.moviclub.app.features.home.homeGraph
 import com.moviclub.app.features.profile.ProfileRoute
 import com.moviclub.app.features.social.SocialView
 import com.moviclub.app.features.training.trainingGraph
@@ -57,12 +57,40 @@ fun MoviClubApp() {
                 onNavigateToHome = navigateToMainHome,
                 onNavigateToOnboarding = navigateToOnboardingClearingStack
             )
-            composable(BottomNavItem.HOME.route) {
-                HomeRoute(
-                    onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
-                    onOpenTraining = { navController.navigate(BottomNavItem.TRAINING.route) }
-                )
-            }
+            homeGraph(
+                onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
+                onOpenTraining = {
+                    navController.navigate(BottomNavItem.TRAINING.route) {
+                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                // TODO: navegar direto para "sync_queue" quando a tela de fila offline estiver na main.
+                onOpenSyncQueue = {
+                    navController.navigate(BottomNavItem.PROFILE.route) {
+                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenSocialRankings = {
+                    navController.navigate(BottomNavItem.SOCIAL.route) {
+                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenSocialFriends = {
+                    navController.navigate(BottomNavItem.SOCIAL.route) {
+                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
+                onOpenWorkoutDetail = { }
+            )
             trainingGraph(
                 onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
                 // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
