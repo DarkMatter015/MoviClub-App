@@ -1,8 +1,12 @@
 package com.moviclub.app.core.sync
 
 import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.moviclub.app.core.domain.GameRules
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +33,8 @@ interface NotificationScheduler {
     )
 
     fun cancelAllReminders()
+
+    fun syncSocialNotificationsSchedule(enabled: Boolean) {}
 }
 
 @Singleton
@@ -94,6 +100,24 @@ class WorkManagerNotificationScheduler @Inject constructor(
         workManager.cancelUniqueWork(UNIQUE_DAILY_REMINDER_WORK)
     }
 
+    override fun syncSocialNotificationsSchedule(enabled: Boolean) {
+        if (!enabled) {
+            workManager.cancelUniqueWork(UNIQUE_SOCIAL_NOTIFICATIONS_WORK)
+            return
+        }
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<SocialNotificationsWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            UNIQUE_SOCIAL_NOTIFICATIONS_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
     private fun enqueueOneTimeReminder(
         delayMillis: Long,
         policy: ExistingWorkPolicy
@@ -129,5 +153,6 @@ class WorkManagerNotificationScheduler @Inject constructor(
     private companion object {
         const val LEGACY_PERIODIC_WORK_NAME = "moviclub_daily_reminders"
         const val UNIQUE_DAILY_REMINDER_WORK = "moviclub_daily_reminder_once"
+        const val UNIQUE_SOCIAL_NOTIFICATIONS_WORK = "moviclub_social_notifications_periodic"
     }
 }

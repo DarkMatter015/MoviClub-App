@@ -43,7 +43,14 @@ interface FeedRepository {
         weeklyBonusAwarded: Int,
         caption: String,
         photoBase64: String?,
-        visibility: PostVisibility
+        visibility: PostVisibility,
+        caloriesKcal: Int = 0,
+        steps: Int = 0,
+        averagePaceSecPerKm: Int? = null,
+        totalVolumeKg: Double = 0.0,
+        completedSetsCount: Int = 0,
+        exercisesCount: Int = 0,
+        routineName: String? = null
     ): Result<FeedPost>
     suspend fun toggleReaction(postId: String, reaction: FeedReactionType): Result<Unit>
 }
@@ -152,7 +159,14 @@ class FeedRepositoryImpl @Inject constructor(
         weeklyBonusAwarded: Int,
         caption: String,
         photoBase64: String?,
-        visibility: PostVisibility
+        visibility: PostVisibility,
+        caloriesKcal: Int,
+        steps: Int,
+        averagePaceSecPerKm: Int?,
+        totalVolumeKg: Double,
+        completedSetsCount: Int,
+        exercisesCount: Int,
+        routineName: String?
     ): Result<FeedPost> = withContext(dispatchers.io) {
         val currentUser = firebaseAuth.currentUser
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -198,6 +212,13 @@ class FeedRepositoryImpl @Inject constructor(
             modality = modality.name,
             activeDurationSec = activeDurationSec.coerceAtLeast(0L),
             distanceMeters = distanceMeters.coerceAtLeast(0.0),
+            caloriesKcal = caloriesKcal.coerceAtLeast(0),
+            steps = steps.coerceAtLeast(0),
+            averagePaceSecPerKm = averagePaceSecPerKm?.takeIf { it > 0 },
+            totalVolumeKg = totalVolumeKg.coerceAtLeast(0.0),
+            completedSetsCount = completedSetsCount.coerceAtLeast(0),
+            exercisesCount = exercisesCount.coerceAtLeast(0),
+            routineName = routineName?.trim()?.takeIf { it.isNotBlank() },
             points = points.coerceAtLeast(0),
             weeklyBonusAwarded = weeklyBonusAwarded.coerceAtLeast(0),
             effectiveStreak = effectiveStreak,

@@ -200,7 +200,7 @@ class WorkoutTrackingService : Service() {
         val body = if (session == null) {
             "Iniciando monitoramento dos sensores do MoviClub."
         } else {
-            val formattedTime = formatElapsedTimer(session.elapsedSeconds)
+            val formattedTime = formatElapsedTimer(session.activeDurationSec)
             val secondaryMetric = if (session.modality.usesLocation) {
                 String.format(Locale.US, "%.2f km", session.distanceMeters / 1000.0)
             } else {

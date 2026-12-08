@@ -26,10 +26,8 @@ import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsNotFixed
 import androidx.compose.material.icons.outlined.GpsOff
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,11 +35,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -54,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,15 +56,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moviclub.app.core.designsystem.components.OsmRouteMapView
-import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.CompletedGymExercise
 import com.moviclub.app.core.domain.model.GymSetEntry
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.hardware.sensor.GpsSignalStatus
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.workout.active.components.HevyGymExerciseCard
-import com.moviclub.app.features.workout.components.IntensityChartCard
 import com.moviclub.app.features.workout.components.WorkoutMetric
+import com.moviclub.app.features.workout.components.formatCadence
 import com.moviclub.app.features.workout.components.formatChronometer
 import com.moviclub.app.features.workout.components.formatDistanceKm
 import com.moviclub.app.features.workout.components.formatMultiplier
@@ -98,9 +91,7 @@ fun WorkoutActiveView(
                 modality = uiState.modality,
                 routineName = uiState.routineName,
                 gpsStatus = uiState.gpsStatus,
-                showSensorMonitor = uiState.showSensorMonitor,
-                onMinimize = { onAction(WorkoutActiveAction.Minimize) },
-                onToggleSensorMonitor = { onAction(WorkoutActiveAction.ToggleSensorMonitor) }
+                onMinimize = { onAction(WorkoutActiveAction.Minimize) }
             )
         },
         bottomBar = {
@@ -193,9 +184,7 @@ private fun ActiveWorkoutHeader(
     modality: Modality,
     routineName: String?,
     gpsStatus: GpsSignalStatus,
-    showSensorMonitor: Boolean,
     onMinimize: () -> Unit,
-    onToggleSensorMonitor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -231,28 +220,7 @@ private fun ActiveWorkoutHeader(
             }
 
             if (modality.usesLocation) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GpsStatusChip(status = gpsStatus)
-                    FilterChip(
-                        selected = showSensorMonitor,
-                        onClick = onToggleSensorMonitor,
-                        shape = CircleShape,
-                        label = {
-                            Icon(
-                                imageVector = if (showSensorMonitor) Icons.Outlined.Map else Icons.Outlined.Sensors,
-                                contentDescription = if (showSensorMonitor) "Ver mapa" else "Ver sensores",
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
+                GpsStatusChip(status = gpsStatus)
             } else {
                 Spacer(Modifier.width(48.dp))
             }
@@ -336,7 +304,7 @@ private fun OutdoorWorkoutContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         ChronometerHeroBlock(
-            elapsedSeconds = uiState.elapsedSeconds,
+            activeDurationSec = uiState.activeDurationSec,
             isPaused = uiState.isPaused
         )
 
@@ -366,8 +334,8 @@ private fun OutdoorWorkoutContent(
                     modifier = Modifier.weight(1f)
                 )
                 WorkoutMetric(
-                    value = "${uiState.estimatedCaloriesKcal}",
-                    label = "CALORIAS (KCAL)",
+                    value = formatCadence(uiState.steps, uiState.activeDurationSec),
+                    label = "CADÊNCIA (PASSOS/MIN)",
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -376,8 +344,8 @@ private fun OutdoorWorkoutContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 WorkoutMetric(
-                    value = String.format(PtBr, "%.1f", uiState.currentIntensity),
-                    label = "INTENSIDADE (M/S²)",
+                    value = "${uiState.estimatedCaloriesKcal}",
+                    label = "CALORIAS (KCAL)",
                     modifier = Modifier.weight(1f)
                 )
                 WorkoutMetric(
@@ -437,36 +405,23 @@ private fun OutdoorWorkoutContent(
             }
         }
 
-        if (uiState.showSensorMonitor) {
-            LiveAccelerometerCard(
-                currentIntensity = uiState.currentIntensity,
-                averageIntensity = uiState.averageIntensity
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            OsmRouteMapView(
+                routePoints = uiState.routePoints,
+                currentLocation = uiState.routePoints.lastOrNull(),
+                followCurrentLocation = true,
+                showStartAndEndMarkers = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(20.dp))
             )
-            IntensityChartCard(
-                samples = uiState.recentIntensitySamples,
-                averageIntensity = uiState.averageIntensity,
-                maxIntensity = uiState.recentIntensitySamples.maxOrNull() ?: uiState.currentIntensity,
-                title = "Acelerômetro ao vivo"
-            )
-        } else {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                OsmRouteMapView(
-                    routePoints = uiState.routePoints,
-                    currentLocation = uiState.routePoints.lastOrNull(),
-                    followCurrentLocation = true,
-                    showStartAndEndMarkers = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                )
-            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -508,7 +463,7 @@ private fun GymWorkoutContent(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Adicione exercícios abaixo para registrar séries, carga (kg) e repetições, ou continue apenas com o timer e acelerômetro.",
+                            text = "Adicione exercícios abaixo para registrar séries, carga (kg) e repetições, ou continue apenas com o cronômetro ativo.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -582,74 +537,46 @@ private fun GymTopTelemetryGrid(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (uiState.isPaused) {
+                    MoviClubTheme.colors.warning
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
+            ),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = if (uiState.isPaused) "PAUSADO" else "TEMPO ATIVO",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.isPaused) {
-                                MoviClubTheme.colors.warning
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        Text(
-                            text = formatChronometer(uiState.elapsedSeconds),
-                            style = MoviClubTheme.telemetry.large.copy(
-                                fontSize = 32.sp,
-                                lineHeight = 36.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = CircleShape
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Sensors,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = String.format(PtBr, "%.1f m/s²", uiState.currentIntensity),
-                                style = MoviClubTheme.telemetry.small,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (uiState.isPaused) "TEMPO PAUSADO" else "TEMPO ATIVO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = formatChronometer(uiState.activeDurationSec),
+                        style = MoviClubTheme.telemetry.large.copy(
+                            fontSize = 36.sp,
+                            lineHeight = 40.sp
+                        ),
+                        color = if (uiState.isPaused) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
                         }
-                    }
+                    )
                 }
 
-                val motionFraction = (uiState.currentIntensity / GameRules.ACCELEROMETER_MAX_DISPLAY_MAGNITUDE)
-                    .coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { motionFraction },
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
+                if (uiState.isPaused) {
+                    PausedBadge()
+                }
             }
         }
 
@@ -689,83 +616,58 @@ private fun GymTopTelemetryGrid(
 
 @Composable
 private fun ChronometerHeroBlock(
-    elapsedSeconds: Long,
+    activeDurationSec: Long,
     isPaused: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = formatChronometer(elapsedSeconds),
+            text = formatChronometer(activeDurationSec),
             style = MoviClubTheme.telemetry.large.copy(
                 fontSize = 52.sp,
                 lineHeight = 56.sp
             ),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = if (isPaused) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onBackground
+            },
             textAlign = TextAlign.Center
         )
         if (isPaused) {
-            Surface(
-                color = MoviClubTheme.colors.warningContainer,
-                shape = CircleShape
-            ) {
-                Text(
-                    text = "TREINO PAUSADO",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MoviClubTheme.colors.warning
-                )
-            }
+            PausedBadge()
         }
     }
 }
 
 @Composable
-private fun LiveAccelerometerCard(
-    currentIntensity: Float,
-    averageIntensity: Double,
-    modifier: Modifier = Modifier
-) {
-    val progress = (currentIntensity / GameRules.ACCELEROMETER_MAX_DISPLAY_MAGNITUDE).coerceIn(0f, 1f)
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+private fun PausedBadge(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MoviClubTheme.colors.warningContainer,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, MoviClubTheme.colors.warning.copy(alpha = 0.4f))
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Acelerômetro",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = String.format(PtBr, "%.1f m/s² (Méd %.1f)", currentIntensity, averageIntensity),
-                    style = MoviClubTheme.telemetry.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                strokeCap = StrokeCap.Round,
-                gapSize = 0.dp,
-                drawStopIndicator = {}
+            Icon(
+                imageVector = Icons.Outlined.Pause,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = MoviClubTheme.colors.warning
+            )
+            Text(
+                text = "PAUSADO",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MoviClubTheme.colors.warning
             )
         }
     }
@@ -791,34 +693,55 @@ private fun ActiveWorkoutBottomBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
-                onClick = onTogglePause,
-                enabled = !isFinishing,
-                modifier = Modifier.weight(1f).height(56.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isPaused) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    contentColor = if (isPaused) {
-                        MaterialTheme.colorScheme.onSecondary
-                    } else {
-                        MaterialTheme.colorScheme.onPrimary
-                    }
-                )
-            ) {
-                Icon(
-                    imageVector = if (isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (isPaused) "RETOMAR" else "PAUSAR",
-                    fontWeight = FontWeight.Bold
-                )
+            if (isPaused) {
+                Button(
+                    onClick = onTogglePause,
+                    enabled = !isFinishing,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "RETOMAR",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onTogglePause,
+                    enabled = !isFinishing,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "PAUSAR",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
 
             Button(
@@ -828,14 +751,14 @@ private fun ActiveWorkoutBottomBar(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
                 if (isFinishing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = MaterialTheme.colorScheme.onError
                     )
                 } else {
                     Icon(
@@ -845,9 +768,37 @@ private fun ActiveWorkoutBottomBar(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("FINALIZAR", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "FINALIZAR",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WorkoutActiveWalkingPreview() {
+    MoviClubTheme {
+        WorkoutActiveView(
+            uiState = WorkoutActiveUiState(
+                modality = Modality.WALKING,
+                isPaused = true,
+                elapsedSeconds = 1_320L,
+                activeDurationSec = 1_140L,
+                distanceMeters = 1_850.0,
+                steps = 2_280,
+                averagePaceSecPerKm = 616,
+                gpsStatus = GpsSignalStatus.LOCKED_PRECISE,
+                estimatedCaloriesKcal = 112,
+                estimatedPoints = 65
+            ),
+            snackbarHostState = SnackbarHostState(),
+            onAction = {}
+        )
     }
 }
 
@@ -864,7 +815,6 @@ private fun WorkoutActiveRunningPreview() {
                 steps = 4_120,
                 currentSpeedMps = 3.2f,
                 averagePaceSecPerKm = 328,
-                currentIntensity = 4.6f,
                 gpsStatus = GpsSignalStatus.LOCKED_PRECISE,
                 estimatedCaloriesKcal = 248,
                 estimatedPoints = 215
@@ -885,9 +835,8 @@ private fun WorkoutActiveGymPreview() {
                 routineName = "Treino A — Peito & Tríceps",
                 elapsedSeconds = 1_540L,
                 activeDurationSec = 1_540L,
-                currentIntensity = 2.1f,
                 completedSetsCount = 2,
-                totalSetsCount = 4,
+                totalSetsCount = 3,
                 totalVolumeKg = 1_200.0,
                 estimatedCaloriesKcal = 185,
                 estimatedPoints = 190,

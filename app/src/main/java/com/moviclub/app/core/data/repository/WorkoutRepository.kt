@@ -16,6 +16,7 @@ import com.moviclub.app.core.data.mapper.toDomain
 import com.moviclub.app.core.data.mapper.toEntity
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.calculator.CaloriesCalculator
+import com.moviclub.app.core.domain.calculator.GymRoutineUpdater
 import com.moviclub.app.core.domain.calculator.LevelCalculator
 import com.moviclub.app.core.domain.calculator.PointsCalculator
 import com.moviclub.app.core.domain.calculator.ProfileScoreCalculator
@@ -192,7 +193,13 @@ class WorkoutRepositoryImpl @Inject constructor(
                         continue
                     }
                     val completedSets = exercise.sets.filter { it.isCompleted }
-                    previousSets[exercise.exerciseId] = completedSets.ifEmpty { exercise.sets }
+                    val hasEditedWeight = exercise.sets.any { it.weightKg > 0.0 }
+                    val rememberedSets = when {
+                        completedSets.isNotEmpty() -> completedSets
+                        hasEditedWeight -> exercise.sets
+                        else -> continue
+                    }
+                    previousSets[exercise.exerciseId] = rememberedSets
                 }
             }
             previousSets
@@ -419,7 +426,21 @@ class WorkoutRepositoryImpl @Inject constructor(
             workoutDao.clearIntensitySamples(workoutId)
 
             if (!routineId.isNullOrBlank()) {
-                gymRoutineDao.markPerformed(id = routineId, timestampMillis = safeEndedAt)
+                if (modality == Modality.GYM) {
+                    val existingRoutine = gymRoutineDao.getRoutineById(routineId)?.toDomain()
+                    if (existingRoutine != null) {
+                        val updatedRoutine = GymRoutineUpdater.mergeWorkoutIntoRoutine(
+                            existing = existingRoutine,
+                            performedExercises = gymExercises,
+                            performedAtMillis = safeEndedAt
+                        )
+                        gymRoutineDao.upsertRoutine(updatedRoutine.toEntity())
+                    } else {
+                        gymRoutineDao.markPerformed(id = routineId, timestampMillis = safeEndedAt)
+                    }
+                } else {
+                    gymRoutineDao.markPerformed(id = routineId, timestampMillis = safeEndedAt)
+                }
             }
 
             workout

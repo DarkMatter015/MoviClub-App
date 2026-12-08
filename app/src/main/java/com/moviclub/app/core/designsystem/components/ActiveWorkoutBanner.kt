@@ -118,7 +118,7 @@ fun ActiveWorkoutBanner(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = formatBannerElapsed(session.elapsedSeconds),
+                        text = formatBannerElapsed(session.activeDurationSec),
                         style = MoviClubTheme.telemetry.medium,
                         color = MaterialTheme.colorScheme.onPrimary
                     )

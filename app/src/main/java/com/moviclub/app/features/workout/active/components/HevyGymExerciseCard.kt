@@ -1,6 +1,10 @@
 package com.moviclub.app.features.workout.active.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -190,7 +194,11 @@ fun HevyGymExerciseCard(
                 }
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -287,15 +295,16 @@ private fun GymSetRow(
 
     LaunchedEffect(set.weightKg) {
         val parsed = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
-        if (parsed != set.weightKg && set.weightKg > 0.0 && !weightText.endsWith('.')) {
-            weightText = formatCompactWeight(set.weightKg)
+        val hasTrailingSeparator = weightText.endsWith('.') || weightText.endsWith(',')
+        if (parsed != set.weightKg && !hasTrailingSeparator) {
+            weightText = if (set.weightKg > 0.0) formatCompactWeight(set.weightKg) else ""
         }
     }
 
     LaunchedEffect(set.reps) {
         val parsed = repsText.toIntOrNull() ?: 0
-        if (parsed != set.reps && set.reps > 0) {
-            repsText = set.reps.toString()
+        if (parsed != set.reps) {
+            repsText = if (set.reps > 0) set.reps.toString() else ""
         }
     }
 
@@ -460,7 +469,7 @@ private fun sanitizeWeight(raw: String): String {
         when {
             ch.isDigit() -> builder.append(ch)
             (ch == '.' || ch == ',') && !hasDecimal -> {
-                builder.append('.')
+                builder.append(ch)
                 hasDecimal = true
             }
         }

@@ -8,6 +8,7 @@ import com.moviclub.app.core.data.repository.AuthRepository
 import com.moviclub.app.core.data.repository.ChatRepository
 import com.moviclub.app.core.domain.model.ChatReactionType
 import com.moviclub.app.core.sync.NetworkMonitor
+import com.moviclub.app.core.sync.SocialNotificationMonitor
 import com.moviclub.app.core.util.DateTimeKeys
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -27,12 +28,22 @@ class SocialChatViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val chatRepository: ChatRepository,
     socialCacheDao: SocialCacheDao,
-    private val networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val socialNotificationMonitor: SocialNotificationMonitor
 ) : ViewModel() {
 
     private val friendUid: String = checkNotNull(savedStateHandle["friendUid"])
     private val initialName: String = savedStateHandle.get<String>("friendName").orEmpty()
     private val initialUsername: String = savedStateHandle.get<String>("friendUsername").orEmpty()
+
+    init {
+        socialNotificationMonitor.setActiveChatFriendUid(friendUid)
+    }
+
+    override fun onCleared() {
+        socialNotificationMonitor.clearActiveChatFriendUid(friendUid)
+        super.onCleared()
+    }
 
     private data class InputState(
         val messageInput: String = "",

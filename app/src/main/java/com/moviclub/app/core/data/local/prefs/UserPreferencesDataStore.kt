@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.SensorSensitivity
+import com.moviclub.app.core.domain.model.ThemeMode
 import com.moviclub.app.core.domain.model.UserPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -51,6 +52,14 @@ class UserPreferencesDataStore @Inject constructor(
         prefs[NOTIFY_RANKING_ALERTS] ?: true
     }
 
+    val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
+        ThemeMode.fromNameOrDefault(prefs[THEME_MODE])
+    }
+
+    val notifySocialAlerts: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[NOTIFY_SOCIAL_ALERTS] ?: true
+    }
+
     val lastSocialSyncMillis: Flow<Long> = dataStore.data.map { prefs ->
         prefs[LAST_SOCIAL_SYNC_MILLIS] ?: 0L
     }
@@ -61,6 +70,7 @@ class UserPreferencesDataStore @Inject constructor(
 
     val userPreferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
         UserPreferences(
+            themeMode = ThemeMode.fromNameOrDefault(prefs[THEME_MODE]),
             sensorSensitivity = SensorSensitivity.fromNameOrDefault(prefs[SENSOR_SENSITIVITY]),
             keepScreenOn = prefs[KEEP_SCREEN_ON] ?: true,
             workoutFeedbackHaptics = prefs[WORKOUT_FEEDBACK_HAPTICS] ?: true,
@@ -70,6 +80,7 @@ class UserPreferencesDataStore @Inject constructor(
             streakReminderMinute = (prefs[STREAK_REMINDER_MINUTE] ?: 0)
                 .coerceIn(0, 59),
             notifyRankingAlerts = prefs[NOTIFY_RANKING_ALERTS] ?: true,
+            notifySocialAlerts = prefs[NOTIFY_SOCIAL_ALERTS] ?: true,
             lastSocialSyncMillis = prefs[LAST_SOCIAL_SYNC_MILLIS] ?: 0L,
             lastWorkoutSyncMillis = prefs[LAST_WORKOUT_SYNC_MILLIS] ?: 0L
         )
@@ -124,6 +135,51 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setNotifySocialAlerts(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[NOTIFY_SOCIAL_ALERTS] = enabled
+        }
+    }
+
+    suspend fun getLastNotifiedChatAt(): Long =
+        dataStore.data.first()[LAST_NOTIFIED_CHAT_AT] ?: 0L
+
+    suspend fun setLastNotifiedChatAt(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            val current = prefs[LAST_NOTIFIED_CHAT_AT] ?: 0L
+            if (timestampMillis > current) {
+                prefs[LAST_NOTIFIED_CHAT_AT] = timestampMillis
+            }
+        }
+    }
+
+    suspend fun getLastNotifiedFriendReqAt(): Long =
+        dataStore.data.first()[LAST_NOTIFIED_FRIEND_REQ_AT] ?: 0L
+
+    suspend fun setLastNotifiedFriendReqAt(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            val current = prefs[LAST_NOTIFIED_FRIEND_REQ_AT] ?: 0L
+            if (timestampMillis > current) {
+                prefs[LAST_NOTIFIED_FRIEND_REQ_AT] = timestampMillis
+            }
+        }
+    }
+
+    suspend fun getSeenPostReactionsJson(): String =
+        dataStore.data.first()[SEEN_POST_REACTIONS_JSON].orEmpty()
+
+    suspend fun setSeenPostReactionsJson(json: String) {
+        dataStore.edit { prefs ->
+            prefs[SEEN_POST_REACTIONS_JSON] = json
+        }
+    }
+
     suspend fun setLastSocialSyncMillis(timestampMillis: Long) {
         dataStore.edit { prefs ->
             prefs[LAST_SOCIAL_SYNC_MILLIS] = timestampMillis
@@ -141,6 +197,9 @@ class UserPreferencesDataStore @Inject constructor(
             prefs.remove(ACTIVE_UID)
             prefs.remove(LAST_SOCIAL_SYNC_MILLIS)
             prefs.remove(LAST_WORKOUT_SYNC_MILLIS)
+            prefs.remove(LAST_NOTIFIED_CHAT_AT)
+            prefs.remove(LAST_NOTIFIED_FRIEND_REQ_AT)
+            prefs.remove(SEEN_POST_REACTIONS_JSON)
         }
     }
 
@@ -148,6 +207,7 @@ class UserPreferencesDataStore @Inject constructor(
         const val DEFAULT_SENSOR_SENSITIVITY = "STANDARD"
 
         val ACTIVE_UID = stringPreferencesKey("active_uid")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val SENSOR_SENSITIVITY = stringPreferencesKey("sensor_sensitivity")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val WORKOUT_FEEDBACK_HAPTICS = booleanPreferencesKey("workout_feedback_haptics")
@@ -155,7 +215,11 @@ class UserPreferencesDataStore @Inject constructor(
         val STREAK_REMINDER_HOUR = intPreferencesKey("streak_reminder_hour")
         val STREAK_REMINDER_MINUTE = intPreferencesKey("streak_reminder_minute")
         val NOTIFY_RANKING_ALERTS = booleanPreferencesKey("notify_ranking_alerts")
+        val NOTIFY_SOCIAL_ALERTS = booleanPreferencesKey("notify_social_alerts")
         val LAST_SOCIAL_SYNC_MILLIS = longPreferencesKey("last_social_sync_millis")
         val LAST_WORKOUT_SYNC_MILLIS = longPreferencesKey("last_workout_sync_millis")
+        val LAST_NOTIFIED_CHAT_AT = longPreferencesKey("last_notified_chat_at")
+        val LAST_NOTIFIED_FRIEND_REQ_AT = longPreferencesKey("last_notified_friend_req_at")
+        val SEEN_POST_REACTIONS_JSON = stringPreferencesKey("seen_post_reactions_json")
     }
 }

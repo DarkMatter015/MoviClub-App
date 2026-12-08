@@ -1,9 +1,12 @@
 package com.moviclub.app.features.home
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,10 +47,23 @@ fun HomeView(
         }
 
         item(key = "hero_start_workout") {
-            StartWorkoutHeroCard(
-                onStartWorkoutClick = { onAction(HomeAction.OpenTraining) },
-                onQuickSelectModality = { modality -> onAction(HomeAction.QuickStartWorkout(modality)) }
-            )
+            val heroColors = MoviClubTheme.colors
+            MaterialTheme(
+                colorScheme = MaterialTheme.colorScheme.copy(
+                    primary = heroColors.heroSurface,
+                    onPrimary = heroColors.onHeroSurface
+                )
+            ) {
+                StartWorkoutHeroCard(
+                    onStartWorkoutClick = { onAction(HomeAction.OpenTraining) },
+                    onQuickSelectModality = { modality -> onAction(HomeAction.QuickStartWorkout(modality)) },
+                    modifier = Modifier.border(
+                        width = 1.dp,
+                        color = heroColors.heroBorder,
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                )
+            }
         }
 
         item(key = "weekly_progress") {
@@ -158,6 +174,41 @@ private fun HomeViewEmptyOfflinePreview() {
             uiState = HomeUiState(
                 isOffline = true,
                 cachedAtTimeLabel = "11:30"
+            ),
+            onAction = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1250)
+@Composable
+private fun HomeViewDarkPreview() {
+    MoviClubTheme(darkTheme = true) {
+        HomeView(
+            uiState = HomeUiState(
+                firstName = "Allan",
+                effectiveStreak = 6,
+                trainedToday = true,
+                pendingSyncCount = 1,
+                pointsToday = 145,
+                activeMinutesToday = 42,
+                weeklyGoalType = WeeklyGoalType.WORKOUTS_COUNT,
+                weeklyCurrentProgress = 2,
+                weeklyGoalTarget = 4,
+                weekDays = listOf(
+                    WeekDayStatus("S", hasWorkout = true, isToday = false),
+                    WeekDayStatus("T", hasWorkout = false, isToday = false),
+                    WeekDayStatus("Q", hasWorkout = true, isToday = true),
+                    WeekDayStatus("Q", hasWorkout = false, isToday = false),
+                    WeekDayStatus("S", hasWorkout = false, isToday = false),
+                    WeekDayStatus("S", hasWorkout = false, isToday = false),
+                    WeekDayStatus("D", hasWorkout = false, isToday = false)
+                ),
+                ranking = RankingSnapshotUi(League.SILVER, currentMonthPoints = 620, position = 4, pointsToNextPosition = 85),
+                friendsTrainedToday = listOf(
+                    ActiveFriendSummary("1", "Ana Paula"),
+                    ActiveFriendSummary("2", "Lucas Lima")
+                )
             ),
             onAction = {}
         )

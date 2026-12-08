@@ -185,7 +185,14 @@ class SocialViewModelTest {
             weeklyBonusAwarded: Int,
             caption: String,
             photoBase64: String?,
-            visibility: PostVisibility
+            visibility: PostVisibility,
+            caloriesKcal: Int,
+            steps: Int,
+            averagePaceSecPerKm: Int?,
+            totalVolumeKg: Double,
+            completedSetsCount: Int,
+            exercisesCount: Int,
+            routineName: String?
         ): Result<FeedPost> = Result.failure(UnsupportedOperationException())
         override suspend fun toggleReaction(postId: String, reaction: FeedReactionType): Result<Unit> {
             lastToggledReaction = postId to reaction

@@ -6,11 +6,13 @@ import androidx.work.Configuration
 import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.sync.LocalNotificationHelper
 import com.moviclub.app.core.sync.NotificationScheduler
+import com.moviclub.app.core.sync.SocialNotificationMonitor
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration as OsmConfiguration
@@ -32,6 +34,9 @@ class MoviClubApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var preferencesDataStore: UserPreferencesDataStore
 
+    @Inject
+    lateinit var socialNotificationMonitor: SocialNotificationMonitor
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -41,6 +46,7 @@ class MoviClubApplication : Application(), Configuration.Provider {
         super.onCreate()
         OsmConfiguration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID
         notificationHelper.createNotificationChannels()
+        socialNotificationMonitor.start()
         appScope.launch {
             val prefs = preferencesDataStore.userPreferences.first()
             notificationScheduler.syncDailyReminderSchedule(
@@ -50,6 +56,14 @@ class MoviClubApplication : Application(), Configuration.Provider {
                 reminderMinute = prefs.streakReminderMinute,
                 replaceExisting = false
             )
+            notificationScheduler.syncSocialNotificationsSchedule(prefs.notifySocialAlerts)
+        }
+        appScope.launch {
+            preferencesDataStore.notifySocialAlerts
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    notificationScheduler.syncSocialNotificationsSchedule(enabled)
+                }
         }
     }
 }

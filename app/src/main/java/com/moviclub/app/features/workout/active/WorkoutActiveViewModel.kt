@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moviclub.app.BuildConfig
 import com.moviclub.app.core.data.repository.ExerciseCatalogRepository
+import com.moviclub.app.core.data.repository.WorkoutRepository
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.CatalogExercise
 import com.moviclub.app.core.domain.model.CompletedGymExercise
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class WorkoutActiveViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val workoutSessionManager: WorkoutSessionManager,
+    private val workoutRepository: WorkoutRepository,
     private val exerciseCatalogRepository: ExerciseCatalogRepository
 ) : ViewModel() {
 
@@ -44,7 +46,6 @@ class WorkoutActiveViewModel @Inject constructor(
     }
 
     private data class LocalActiveState(
-        val showSensorMonitor: Boolean = false,
         val showShortWorkoutDialog: Boolean = false,
         val isFinishing: Boolean = false,
         val collapsedExerciseKeys: Set<String> = emptySet(),
@@ -88,7 +89,13 @@ class WorkoutActiveViewModel @Inject constructor(
         hasLocationPermission: Boolean,
         hasActivityPermission: Boolean
     ) {
-        if (workoutSessionManager.session.value != null) return
+        if (workoutSessionManager.session.value != null) {
+            workoutSessionManager.refreshTrackingPermissions(
+                hasLocationPermission = hasLocationPermission,
+                hasActivityPermission = hasActivityPermission
+            )
+            return
+        }
         viewModelScope.launch {
             workoutSessionManager.startSession(
                 modality = initialModality,
@@ -99,6 +106,16 @@ class WorkoutActiveViewModel @Inject constructor(
         }
     }
 
+    fun refreshTrackingPermissions(
+        hasLocationPermission: Boolean,
+        hasActivityPermission: Boolean
+    ) {
+        workoutSessionManager.refreshTrackingPermissions(
+            hasLocationPermission = hasLocationPermission,
+            hasActivityPermission = hasActivityPermission
+        )
+    }
+
     fun onAction(action: WorkoutActiveAction) {
         when (action) {
             WorkoutActiveAction.Minimize -> {
@@ -107,10 +124,6 @@ class WorkoutActiveViewModel @Inject constructor(
 
             WorkoutActiveAction.TogglePause -> {
                 workoutSessionManager.togglePause()
-            }
-
-            WorkoutActiveAction.ToggleSensorMonitor -> {
-                localState.update { it.copy(showSensorMonitor = !it.showSensorMonitor) }
             }
 
             WorkoutActiveAction.RequestFinish -> handleRequestFinish()
@@ -209,24 +222,45 @@ class WorkoutActiveViewModel @Inject constructor(
     }
 
     private fun addGymExercise(exercise: CatalogExercise) {
-        val currentExercises = workoutSessionManager.session.value?.gymExercises.orEmpty()
-        val newExercise = CompletedGymExercise(
-            exerciseId = exercise.id,
-            name = exercise.name,
-            primaryMuscle = exercise.primaryMuscles.firstOrNull() ?: "geral",
-            equipment = exercise.equipment,
-            imageUrl = exercise.imageUrls.firstOrNull(),
-            sets = listOf(
-                GymSetEntry(
-                    setNumber = 1,
-                    weightKg = 0.0,
-                    reps = 10,
-                    isCompleted = false
-                )
-            )
-        )
-        workoutSessionManager.updateGymExercises(currentExercises + newExercise)
         localState.update { it.copy(isPickerOpen = false) }
+        viewModelScope.launch {
+            val previousSets = runCatching {
+                workoutRepository.getPreviousSetsByExerciseId()[exercise.id].orEmpty()
+            }.getOrDefault(emptyList())
+
+            val initialSets = if (previousSets.isNotEmpty()) {
+                previousSets.mapIndexed { index, prev ->
+                    GymSetEntry(
+                        setNumber = index + 1,
+                        weightKg = prev.weightKg,
+                        reps = prev.reps,
+                        isCompleted = false,
+                        previousWeightKg = prev.weightKg,
+                        previousReps = prev.reps
+                    )
+                }
+            } else {
+                listOf(
+                    GymSetEntry(
+                        setNumber = 1,
+                        weightKg = 0.0,
+                        reps = 10,
+                        isCompleted = false
+                    )
+                )
+            }
+
+            val currentExercises = workoutSessionManager.session.value?.gymExercises.orEmpty()
+            val newExercise = CompletedGymExercise(
+                exerciseId = exercise.id,
+                name = exercise.name,
+                primaryMuscle = exercise.primaryMuscles.firstOrNull() ?: "geral",
+                equipment = exercise.equipment,
+                imageUrl = exercise.imageUrls.firstOrNull(),
+                sets = initialSets
+            )
+            workoutSessionManager.updateGymExercises(currentExercises + newExercise)
+        }
     }
 
     private fun removeGymExercise(exerciseIndex: Int) {
@@ -350,7 +384,6 @@ class WorkoutActiveViewModel @Inject constructor(
             return WorkoutActiveUiState(
                 modality = initialModality,
                 minWorkoutSeconds = minWorkoutSeconds,
-                showSensorMonitor = local.showSensorMonitor,
                 showShortWorkoutDialog = local.showShortWorkoutDialog,
                 isFinishing = local.isFinishing,
                 collapsedExerciseKeys = local.collapsedExerciseKeys,
@@ -377,9 +410,6 @@ class WorkoutActiveViewModel @Inject constructor(
             steps = session.steps,
             currentSpeedMps = session.currentSpeedMps,
             averagePaceSecPerKm = session.averagePaceSecPerKm,
-            currentIntensity = session.currentIntensity,
-            averageIntensity = session.averageIntensity,
-            recentIntensitySamples = session.recentIntensitySamples,
             gpsStatus = session.gpsStatus,
             routePoints = session.routePoints,
             gymExercises = session.gymExercises,
@@ -388,7 +418,6 @@ class WorkoutActiveViewModel @Inject constructor(
             totalVolumeKg = session.totalVolumeKg,
             estimatedCaloriesKcal = session.estimatedCaloriesKcal,
             estimatedPoints = session.estimatedPoints,
-            showSensorMonitor = local.showSensorMonitor,
             showShortWorkoutDialog = local.showShortWorkoutDialog,
             minWorkoutSeconds = minWorkoutSeconds,
             isFinishing = local.isFinishing,

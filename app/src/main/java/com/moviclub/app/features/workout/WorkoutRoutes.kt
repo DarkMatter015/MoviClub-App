@@ -4,12 +4,17 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -115,15 +120,40 @@ private fun WorkoutActiveScreenRoute(
     val currentOnFinished by rememberUpdatedState(onFinished)
     val currentOnDiscarded by rememberUpdatedState(onDiscarded)
 
-    LaunchedEffect(modality, routineId) {
-        val hasLocation = context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+    var requestedPermissions by rememberSaveable(modality, routineId) { mutableStateOf(false) }
+
+    val startOrRefreshSession: () -> Unit = {
+        val hasLocation = context.hasLocationPermission()
         val hasActivity = context.hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
         viewModel.ensureSessionStarted(
             hasLocationPermission = hasLocation,
             hasActivityPermission = hasActivity
         )
+        viewModel.refreshTrackingPermissions(
+            hasLocationPermission = hasLocation,
+            hasActivityPermission = hasActivity
+        )
         WorkoutTrackingService.start(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        startOrRefreshSession()
+    }
+
+    LaunchedEffect(modality, routineId) {
+        if (modality.usesLocation) {
+            val missing = requiredOutdoorPermissions().filterNot { context.hasPermission(it) }
+            if (missing.isNotEmpty() && !requestedPermissions) {
+                requestedPermissions = true
+                permissionLauncher.launch(missing.toTypedArray())
+            } else {
+                startOrRefreshSession()
+            }
+        } else {
+            startOrRefreshSession()
+        }
     }
 
     BackHandler {
@@ -254,6 +284,16 @@ private fun WorkoutDetailScreenRoute(
         onNavigateBack = currentOnNavigateBack
     )
 }
+
+private fun requiredOutdoorPermissions(): List<String> = listOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+    Manifest.permission.ACTIVITY_RECOGNITION
+)
+
+private fun Context.hasLocationPermission(): Boolean =
+    hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
+        hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
 
 private fun Context.hasPermission(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

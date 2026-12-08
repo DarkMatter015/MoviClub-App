@@ -27,6 +27,20 @@ data class CachedFeedPostEntity(
     val activeDurationSec: Long,
     @ColumnInfo(name = "distance_meters")
     val distanceMeters: Double,
+    @ColumnInfo(name = "calories_kcal")
+    val caloriesKcal: Int,
+    @ColumnInfo(name = "steps")
+    val steps: Int,
+    @ColumnInfo(name = "average_pace_sec_per_km")
+    val averagePaceSecPerKm: Int?,
+    @ColumnInfo(name = "total_volume_kg")
+    val totalVolumeKg: Double,
+    @ColumnInfo(name = "completed_sets_count")
+    val completedSetsCount: Int,
+    @ColumnInfo(name = "exercises_count")
+    val exercisesCount: Int,
+    @ColumnInfo(name = "routine_name")
+    val routineName: String?,
     @ColumnInfo(name = "points")
     val points: Int,
     @ColumnInfo(name = "weekly_bonus_awarded")

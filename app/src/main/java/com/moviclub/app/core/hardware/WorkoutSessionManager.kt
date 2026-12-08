@@ -105,6 +105,9 @@ class WorkoutSessionManager @Inject constructor(
     private var lastAcceptedPoint: LatLngPoint? = null
     private var lastAcceptedLocationTimeMs: Long = 0L
 
+    private var lastHasLocationPermission: Boolean = false
+    private var lastHasActivityPermission: Boolean = false
+
     suspend fun startSession(
         modality: Modality,
         routineId: String? = null,
@@ -179,12 +182,58 @@ class WorkoutSessionManager @Inject constructor(
             persistCheckpoint(initialSession)
             _session.value = initialSession
 
+            lastHasLocationPermission = hasLocationPermission
+            lastHasActivityPermission = hasActivityPermission
+
             startTrackingJobs(
                 workoutId = workoutId,
                 modality = modality,
                 hasLocationPermission = hasLocationPermission,
                 hasActivityPermission = hasActivityPermission
             )
+        }
+    }
+
+    fun refreshTrackingPermissions(
+        hasLocationPermission: Boolean,
+        hasActivityPermission: Boolean
+    ) {
+        val current = _session.value ?: return
+        if (current.modality == Modality.GYM) return
+
+        val activityChanged = hasActivityPermission != lastHasActivityPermission ||
+            stepCounterJob?.isActive != true
+        if (activityChanged) {
+            lastHasActivityPermission = hasActivityPermission
+            startStepCounterJob(
+                workoutId = current.workoutId,
+                hasActivityPermission = hasActivityPermission
+            )
+        }
+
+        if (current.modality.usesLocation) {
+            val resolvedStatus = when {
+                !hasLocationPermission -> GpsSignalStatus.PERMISSION_DENIED
+                !locationTracker.isLocationProviderEnabled() -> GpsSignalStatus.PROVIDER_DISABLED
+                current.gpsStatus == GpsSignalStatus.PERMISSION_DENIED -> GpsSignalStatus.SEARCHING
+                else -> current.gpsStatus
+            }
+            if (resolvedStatus != current.gpsStatus) {
+                _session.update { state ->
+                    if (state == null || state.workoutId != current.workoutId) state
+                    else state.copy(gpsStatus = resolvedStatus)
+                }
+            }
+
+            val locationChanged = hasLocationPermission != lastHasLocationPermission ||
+                locationJob?.isActive != true
+            if (locationChanged) {
+                lastHasLocationPermission = hasLocationPermission
+                startLocationJob(
+                    workoutId = current.workoutId,
+                    hasLocationPermission = hasLocationPermission
+                )
+            }
         }
     }
 
@@ -220,21 +269,29 @@ class WorkoutSessionManager @Inject constructor(
             if (current == null) return@update null
             val completedSets = exercises.sumOf { it.completedSetsCount }
             val totalVolumeKg = exercises.sumOf { it.totalVolumeKg }
-            val calories = CaloriesCalculator.estimate(
-                modality = current.modality,
-                activeDurationSec = current.activeDurationSec,
-                distanceMeters = current.distanceMeters,
-                completedGymSets = completedSets,
-                totalGymVolumeKg = totalVolumeKg
-            )
-            val points = PointsCalculator.calculate(
-                modality = current.modality,
-                activeMinutes = current.activeDurationSec / 60.0,
-                distanceKilometers = current.distanceMeters / 1000.0,
-                averageIntensity = current.averageIntensity,
-                completedGymSets = completedSets,
-                totalGymVolumeKg = totalVolumeKg
-            )
+            val calories = if (current.isPaused) {
+                current.estimatedCaloriesKcal
+            } else {
+                CaloriesCalculator.estimate(
+                    modality = current.modality,
+                    activeDurationSec = current.activeDurationSec,
+                    distanceMeters = current.distanceMeters,
+                    completedGymSets = completedSets,
+                    totalGymVolumeKg = totalVolumeKg
+                )
+            }
+            val points = if (current.isPaused) {
+                current.estimatedPoints
+            } else {
+                PointsCalculator.calculate(
+                    modality = current.modality,
+                    activeMinutes = current.activeDurationSec / 60.0,
+                    distanceKilometers = current.distanceMeters / 1000.0,
+                    averageIntensity = current.averageIntensity,
+                    completedGymSets = completedSets,
+                    totalGymVolumeKg = totalVolumeKg
+                )
+            }
             current.copy(
                 gymExercises = exercises,
                 completedSetsCount = completedSets,
@@ -343,7 +400,7 @@ class WorkoutSessionManager @Inject constructor(
                 var updatedAvgIntensity = currentSnapshot.averageIntensity
                 var updatedRecentSamples = currentSnapshot.recentIntensitySamples
 
-                if (!currentSnapshot.isPaused) {
+                if (!currentSnapshot.isPaused && currentSnapshot.modality != Modality.GYM) {
                     synchronized(sampleLock) {
                         activeWindowSeconds += 1L
                         if (activeWindowSeconds >= GameRules.INTENSITY_WINDOW_SECONDS) {
@@ -383,40 +440,40 @@ class WorkoutSessionManager @Inject constructor(
                 _session.update { state ->
                     if (state == null || state.workoutId != workoutId) return@update state
                     val nextElapsed = state.elapsedSeconds + 1L
-                    val nextActive = if (state.isPaused) {
-                        state.activeDurationSec
+                    val nextState = if (state.isPaused) {
+                        state.copy(elapsedSeconds = nextElapsed)
                     } else {
-                        state.activeDurationSec + 1L
+                        val nextActive = state.activeDurationSec + 1L
+                        val nextPace = computeAveragePaceSecPerKm(
+                            modality = state.modality,
+                            activeDurationSec = nextActive,
+                            distanceMeters = state.distanceMeters
+                        )
+                        val nextCalories = CaloriesCalculator.estimate(
+                            modality = state.modality,
+                            activeDurationSec = nextActive,
+                            distanceMeters = state.distanceMeters,
+                            completedGymSets = state.completedSetsCount,
+                            totalGymVolumeKg = state.totalVolumeKg
+                        )
+                        val nextPoints = PointsCalculator.calculate(
+                            modality = state.modality,
+                            activeMinutes = nextActive / 60.0,
+                            distanceKilometers = state.distanceMeters / 1000.0,
+                            averageIntensity = updatedAvgIntensity,
+                            completedGymSets = state.completedSetsCount,
+                            totalGymVolumeKg = state.totalVolumeKg
+                        )
+                        state.copy(
+                            elapsedSeconds = nextElapsed,
+                            activeDurationSec = nextActive,
+                            averagePaceSecPerKm = nextPace,
+                            averageIntensity = updatedAvgIntensity,
+                            recentIntensitySamples = updatedRecentSamples,
+                            estimatedCaloriesKcal = nextCalories,
+                            estimatedPoints = nextPoints
+                        )
                     }
-                    val nextPace = computeAveragePaceSecPerKm(
-                        modality = state.modality,
-                        activeDurationSec = nextActive,
-                        distanceMeters = state.distanceMeters
-                    )
-                    val nextCalories = CaloriesCalculator.estimate(
-                        modality = state.modality,
-                        activeDurationSec = nextActive,
-                        distanceMeters = state.distanceMeters,
-                        completedGymSets = state.completedSetsCount,
-                        totalGymVolumeKg = state.totalVolumeKg
-                    )
-                    val nextPoints = PointsCalculator.calculate(
-                        modality = state.modality,
-                        activeMinutes = nextActive / 60.0,
-                        distanceKilometers = state.distanceMeters / 1000.0,
-                        averageIntensity = updatedAvgIntensity,
-                        completedGymSets = state.completedSetsCount,
-                        totalGymVolumeKg = state.totalVolumeKg
-                    )
-                    val nextState = state.copy(
-                        elapsedSeconds = nextElapsed,
-                        activeDurationSec = nextActive,
-                        averagePaceSecPerKm = nextPace,
-                        averageIntensity = updatedAvgIntensity,
-                        recentIntensitySamples = updatedRecentSamples,
-                        estimatedCaloriesKcal = nextCalories,
-                        estimatedPoints = nextPoints
-                    )
                     if (nextElapsed % GameRules.RECORDING_CHECKPOINT_SECONDS == 0L) {
                         updatedForCheckpoint = nextState
                     }
@@ -431,29 +488,49 @@ class WorkoutSessionManager @Inject constructor(
             }
         }
 
-        accelerometerJob = scope.launch {
-            accelerometerTracker.observeReadings().collect { reading ->
-                val current = _session.value ?: return@collect
-                if (current.workoutId != workoutId) return@collect
-                if (current.isPaused) {
-                    if (current.currentIntensity != 0f) {
-                        _session.update { it?.copy(currentIntensity = 0f) }
+        if (modality != Modality.GYM) {
+            accelerometerJob = scope.launch {
+                accelerometerTracker.observeReadings().collect { reading ->
+                    val current = _session.value ?: return@collect
+                    if (current.workoutId != workoutId) return@collect
+                    if (current.isPaused) {
+                        if (current.currentIntensity != 0f) {
+                            _session.update { it?.copy(currentIntensity = 0f) }
+                        }
+                        return@collect
                     }
-                    return@collect
-                }
-                synchronized(sampleLock) {
-                    currentWindowSamples.add(reading.magnitude)
-                    if (reading.magnitude > maxIntensityObserved) {
-                        maxIntensityObserved = reading.magnitude
+                    synchronized(sampleLock) {
+                        currentWindowSamples.add(reading.magnitude)
+                        if (reading.magnitude > maxIntensityObserved) {
+                            maxIntensityObserved = reading.magnitude
+                        }
                     }
-                }
-                _session.update { state ->
-                    if (state == null || state.workoutId != workoutId || state.isPaused) state
-                    else state.copy(currentIntensity = reading.magnitude)
+                    _session.update { state ->
+                        if (state == null || state.workoutId != workoutId || state.isPaused) state
+                        else state.copy(currentIntensity = reading.magnitude)
+                    }
                 }
             }
+
+            startStepCounterJob(
+                workoutId = workoutId,
+                hasActivityPermission = hasActivityPermission
+            )
         }
 
+        if (modality.usesLocation) {
+            startLocationJob(
+                workoutId = workoutId,
+                hasLocationPermission = hasLocationPermission
+            )
+        }
+    }
+
+    private fun startStepCounterJob(
+        workoutId: String,
+        hasActivityPermission: Boolean
+    ) {
+        stepCounterJob?.cancel()
         stepCounterJob = scope.launch {
             val sensitivityFlow = preferencesDataStore.userPreferences
                 .map { it.sensorSensitivity }
@@ -472,111 +549,115 @@ class WorkoutSessionManager @Inject constructor(
                 }
             }
         }
+    }
 
-        if (modality.usesLocation) {
-            locationJob = scope.launch {
-                locationTracker.observeLocation(hasLocationPermission).collect { reading ->
-                    val current = _session.value ?: return@collect
-                    if (current.workoutId != workoutId) return@collect
+    private fun startLocationJob(
+        workoutId: String,
+        hasLocationPermission: Boolean
+    ) {
+        locationJob?.cancel()
+        locationJob = scope.launch {
+            locationTracker.observeLocation(hasLocationPermission).collect { reading ->
+                val current = _session.value ?: return@collect
+                if (current.workoutId != workoutId) return@collect
 
-                    _session.update { state ->
-                        if (state == null || state.workoutId != workoutId) state
-                        else state.copy(
-                            gpsStatus = reading.status,
-                            currentSpeedMps = if (state.isPaused) 0f else state.currentSpeedMps
+                _session.update { state ->
+                    if (state == null || state.workoutId != workoutId) state
+                    else state.copy(
+                        gpsStatus = reading.status,
+                        currentSpeedMps = if (state.isPaused) 0f else state.currentSpeedMps
+                    )
+                }
+
+                if (current.isPaused) return@collect
+
+                val lat = reading.latitude ?: return@collect
+                val lng = reading.longitude ?: return@collect
+                val accuracy = reading.accuracyMeters ?: return@collect
+                if (accuracy > GameRules.GPS_MAX_ACCURACY_METERS) return@collect
+
+                val timestamp = reading.timestampMillis.takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
+                val candidatePoint = LatLngPoint(latitude = lat, longitude = lng)
+
+                val acceptedDeltaMeters: Double?
+                val acceptedSpeedMps: Float
+
+                synchronized(sampleLock) {
+                    val previousPoint = lastAcceptedPoint
+                    if (previousPoint == null) {
+                        lastAcceptedPoint = candidatePoint
+                        lastAcceptedLocationTimeMs = timestamp
+                        acceptedDeltaMeters = 0.0
+                        acceptedSpeedMps = reading.speedMetersPerSecond?.coerceAtLeast(0f) ?: 0f
+                    } else {
+                        val distanceResults = FloatArray(1)
+                        Location.distanceBetween(
+                            previousPoint.latitude,
+                            previousPoint.longitude,
+                            lat,
+                            lng,
+                            distanceResults
                         )
-                    }
+                        val deltaMeters = distanceResults[0].toDouble().coerceAtLeast(0.0)
+                        val timeDeltaSeconds = ((timestamp - lastAcceptedLocationTimeMs)
+                            .coerceAtLeast(1_000L)) / 1000.0
+                        val instantSpeedMps = deltaMeters / timeDeltaSeconds
+                        val reportedSpeed = reading.speedMetersPerSecond
 
-                    if (current.isPaused) return@collect
+                        val withinSpeedLimit =
+                            instantSpeedMps <= GameRules.GPS_MAX_SPEED_METERS_PER_SECOND &&
+                                (reportedSpeed == null ||
+                                    reportedSpeed <= GameRules.GPS_MAX_SPEED_METERS_PER_SECOND)
 
-                    val lat = reading.latitude ?: return@collect
-                    val lng = reading.longitude ?: return@collect
-                    val accuracy = reading.accuracyMeters ?: return@collect
-                    if (accuracy > GameRules.GPS_MAX_ACCURACY_METERS) return@collect
-
-                    val timestamp = reading.timestampMillis.takeIf { it > 0L }
-                        ?: System.currentTimeMillis()
-                    val candidatePoint = LatLngPoint(latitude = lat, longitude = lng)
-
-                    val acceptedDeltaMeters: Double?
-                    val acceptedSpeedMps: Float
-
-                    synchronized(sampleLock) {
-                        val previousPoint = lastAcceptedPoint
-                        if (previousPoint == null) {
+                        if (!withinSpeedLimit) {
+                            acceptedDeltaMeters = null
+                            acceptedSpeedMps = 0f
+                        } else if (deltaMeters >= MIN_RECORDED_SEGMENT_METERS) {
                             lastAcceptedPoint = candidatePoint
                             lastAcceptedLocationTimeMs = timestamp
-                            acceptedDeltaMeters = 0.0
-                            acceptedSpeedMps = reading.speedMetersPerSecond?.coerceAtLeast(0f) ?: 0f
+                            acceptedDeltaMeters = deltaMeters
+                            acceptedSpeedMps = (reportedSpeed ?: instantSpeedMps.toFloat())
+                                .coerceAtLeast(0f)
                         } else {
-                            val distanceResults = FloatArray(1)
-                            Location.distanceBetween(
-                                previousPoint.latitude,
-                                previousPoint.longitude,
-                                lat,
-                                lng,
-                                distanceResults
+                            acceptedDeltaMeters = null
+                            acceptedSpeedMps = (reportedSpeed ?: 0f).coerceAtLeast(0f)
+                        }
+                    }
+                }
+
+                if (acceptedDeltaMeters != null) {
+                    _session.update { state ->
+                        if (state == null || state.workoutId != workoutId || state.isPaused) {
+                            state
+                        } else {
+                            val nextDistance = state.distanceMeters + acceptedDeltaMeters
+                            val nextPointsList = state.routePoints + candidatePoint
+                            val nextPace = computeAveragePaceSecPerKm(
+                                modality = state.modality,
+                                activeDurationSec = state.activeDurationSec,
+                                distanceMeters = nextDistance
                             )
-                            val deltaMeters = distanceResults[0].toDouble().coerceAtLeast(0.0)
-                            val timeDeltaSeconds = ((timestamp - lastAcceptedLocationTimeMs)
-                                .coerceAtLeast(1_000L)) / 1000.0
-                            val instantSpeedMps = deltaMeters / timeDeltaSeconds
-                            val reportedSpeed = reading.speedMetersPerSecond
-
-                            val withinSpeedLimit =
-                                instantSpeedMps <= GameRules.GPS_MAX_SPEED_METERS_PER_SECOND &&
-                                    (reportedSpeed == null ||
-                                        reportedSpeed <= GameRules.GPS_MAX_SPEED_METERS_PER_SECOND)
-
-                            if (!withinSpeedLimit) {
-                                acceptedDeltaMeters = null
-                                acceptedSpeedMps = 0f
-                            } else if (deltaMeters >= MIN_RECORDED_SEGMENT_METERS) {
-                                lastAcceptedPoint = candidatePoint
-                                lastAcceptedLocationTimeMs = timestamp
-                                acceptedDeltaMeters = deltaMeters
-                                acceptedSpeedMps = (reportedSpeed ?: instantSpeedMps.toFloat())
-                                    .coerceAtLeast(0f)
-                            } else {
-                                acceptedDeltaMeters = null
-                                acceptedSpeedMps = (reportedSpeed ?: 0f).coerceAtLeast(0f)
-                            }
+                            state.copy(
+                                distanceMeters = nextDistance,
+                                routePoints = nextPointsList,
+                                currentSpeedMps = acceptedSpeedMps,
+                                averagePaceSecPerKm = nextPace
+                            )
                         }
                     }
 
-                    if (acceptedDeltaMeters != null) {
-                        _session.update { state ->
-                            if (state == null || state.workoutId != workoutId || state.isPaused) {
-                                state
-                            } else {
-                                val nextDistance = state.distanceMeters + acceptedDeltaMeters
-                                val nextPointsList = state.routePoints + candidatePoint
-                                val nextPace = computeAveragePaceSecPerKm(
-                                    modality = state.modality,
-                                    activeDurationSec = state.activeDurationSec,
-                                    distanceMeters = nextDistance
+                    launch(dispatchers.io) {
+                        runCatching {
+                            workoutDao.insertRoutePoint(
+                                RecordingRoutePointEntity(
+                                    workoutId = workoutId,
+                                    latitude = lat,
+                                    longitude = lng,
+                                    accuracyMeters = accuracy,
+                                    timestamp = timestamp
                                 )
-                                state.copy(
-                                    distanceMeters = nextDistance,
-                                    routePoints = nextPointsList,
-                                    currentSpeedMps = acceptedSpeedMps,
-                                    averagePaceSecPerKm = nextPace
-                                )
-                            }
-                        }
-
-                        launch(dispatchers.io) {
-                            runCatching {
-                                workoutDao.insertRoutePoint(
-                                    RecordingRoutePointEntity(
-                                        workoutId = workoutId,
-                                        latitude = lat,
-                                        longitude = lng,
-                                        accuracyMeters = accuracy,
-                                        timestamp = timestamp
-                                    )
-                                )
-                            }
+                            )
                         }
                     }
                 }

@@ -3,6 +3,7 @@ package com.moviclub.app.features.profile
 import androidx.compose.runtime.Immutable
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.League
+import com.moviclub.app.core.domain.model.ThemeMode
 import java.util.Locale
 
 @Immutable
@@ -15,11 +16,13 @@ data class ProfileUiState(
     val bestStreak: Int = 0,
     val currentLeague: League = League.BRONZE,
     val pendingSyncCount: Int = 0,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val notifyStreakReminder: Boolean = true,
     val streakReminderHour: Int = GameRules.STREAK_REMINDER_TARGET_HOUR,
     val streakReminderMinute: Int = 0,
     val isReminderTimeExpanded: Boolean = false,
     val notifyRankingAlerts: Boolean = true,
+    val notifySocialAlerts: Boolean = true,
     val isPublicOnGlobalRanking: Boolean = true,
     val isUpdatingPrivacy: Boolean = false,
     val isOnline: Boolean = true,
@@ -42,6 +45,8 @@ sealed interface ProfileAction {
     data object CollapseReminderTimePicker : ProfileAction
     data class ConfirmReminderTime(val hour: Int, val minute: Int) : ProfileAction
     data class ToggleRankingAlerts(val enabled: Boolean) : ProfileAction
+    data class ToggleSocialAlerts(val enabled: Boolean) : ProfileAction
+    data class SelectThemeMode(val mode: ThemeMode) : ProfileAction
     data class ToggleGlobalRankingVisibility(val isPublic: Boolean) : ProfileAction
     data object NotificationPermissionDenied : ProfileAction
     data object SignOutClicked : ProfileAction

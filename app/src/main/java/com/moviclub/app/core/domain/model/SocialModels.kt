@@ -26,10 +26,15 @@ enum class PostVisibility(val label: String) {
     }
 }
 
-enum class FeedReactionType(val emoji: String, val label: String) {
+enum class FeedReactionType(val emoji: String, val accessibilityLabel: String) {
     FIRE("🔥", "Fogo"),
-    CLAP("👏", "Boa"),
-    MUSCLE("💪", "Força");
+    MUSCLE("💪", "Força"),
+    CLAP("👏", "Palmas"),
+    HEART("❤️", "Amei"),
+    TROPHY("🏆", "Troféu"),
+    BOLT("⚡", "Energia"),
+    LAUGH("😂", "Risada"),
+    THUMBS_UP("👍", "Curti");
 
     companion object {
         fun fromNameOrNull(value: String?): FeedReactionType? =
@@ -37,12 +42,15 @@ enum class FeedReactionType(val emoji: String, val label: String) {
     }
 }
 
-enum class ChatReactionType(val emoji: String) {
-    HEART("❤️"),
-    FIRE("🔥"),
-    CLAP("👏"),
-    LAUGH("😂"),
-    THUMBS_UP("👍");
+enum class ChatReactionType(val emoji: String, val accessibilityLabel: String) {
+    FIRE("🔥", "Fogo"),
+    MUSCLE("💪", "Força"),
+    CLAP("👏", "Palmas"),
+    HEART("❤️", "Amei"),
+    TROPHY("🏆", "Troféu"),
+    BOLT("⚡", "Energia"),
+    LAUGH("😂", "Risada"),
+    THUMBS_UP("👍", "Curti");
 
     companion object {
         fun fromNameOrNull(value: String?): ChatReactionType? =
@@ -89,6 +97,13 @@ data class FeedPost(
     val modality: Modality,
     val activeDurationSec: Long,
     val distanceMeters: Double,
+    val caloriesKcal: Int = 0,
+    val steps: Int = 0,
+    val averagePaceSecPerKm: Int? = null,
+    val totalVolumeKg: Double = 0.0,
+    val completedSetsCount: Int = 0,
+    val exercisesCount: Int = 0,
+    val routineName: String? = null,
     val points: Int,
     val weeklyBonusAwarded: Int,
     val effectiveStreak: Int,

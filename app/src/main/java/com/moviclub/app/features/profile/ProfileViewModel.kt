@@ -2,9 +2,11 @@ package com.moviclub.app.features.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.data.repository.AuthRepository
 import com.moviclub.app.core.data.repository.UserRepository
 import com.moviclub.app.core.domain.model.League
+import com.moviclub.app.core.domain.model.ThemeMode
 import com.moviclub.app.core.sync.NetworkMonitor
 import com.moviclub.app.core.sync.NotificationScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,12 +24,30 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class ProfileViewModel @Inject constructor(
+class ProfileViewModel internal constructor(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
     private val networkMonitor: NetworkMonitor,
-    private val notificationScheduler: NotificationScheduler
+    private val notificationScheduler: NotificationScheduler,
+    private val saveThemeMode: suspend (ThemeMode) -> Unit = {},
+    private val saveNotifySocialAlerts: suspend (Boolean) -> Unit = {}
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
+        networkMonitor: NetworkMonitor,
+        notificationScheduler: NotificationScheduler,
+        preferencesDataStore: UserPreferencesDataStore
+    ) : this(
+        authRepository = authRepository,
+        userRepository = userRepository,
+        networkMonitor = networkMonitor,
+        notificationScheduler = notificationScheduler,
+        saveThemeMode = preferencesDataStore::setThemeMode,
+        saveNotifySocialAlerts = preferencesDataStore::setNotifySocialAlerts
+    )
 
     private data class ProfileLocalState(
         val showSignOutDialog: Boolean = false,
@@ -58,11 +78,13 @@ class ProfileViewModel @Inject constructor(
             bestStreak = profile?.bestStreak ?: 0,
             currentLeague = profile?.currentLeague ?: League.BRONZE,
             pendingSyncCount = pendingCount,
+            themeMode = preferences.themeMode,
             notifyStreakReminder = preferences.notifyStreakReminder,
             streakReminderHour = preferences.streakReminderHour,
             streakReminderMinute = preferences.streakReminderMinute,
             isReminderTimeExpanded = transient.isReminderTimeExpanded && preferences.notifyStreakReminder,
             notifyRankingAlerts = preferences.notifyRankingAlerts,
+            notifySocialAlerts = preferences.notifySocialAlerts,
             isPublicOnGlobalRanking = profile?.isPublicOnGlobalRanking ?: true,
             isUpdatingPrivacy = transient.isUpdatingPrivacy,
             isOnline = isOnline,
@@ -92,6 +114,8 @@ class ProfileViewModel @Inject constructor(
             }
             is ProfileAction.ConfirmReminderTime -> updateReminderTime(action.hour, action.minute)
             is ProfileAction.ToggleRankingAlerts -> updateRankingAlerts(action.enabled)
+            is ProfileAction.ToggleSocialAlerts -> updateSocialAlerts(action.enabled)
+            is ProfileAction.SelectThemeMode -> updateThemeMode(action.mode)
             is ProfileAction.ToggleGlobalRankingVisibility -> updateGlobalRankingVisibility(action.isPublic)
             ProfileAction.NotificationPermissionDenied -> sendEffect(
                 ProfileEffect.ShowMessage(
@@ -154,6 +178,18 @@ class ProfileViewModel @Inject constructor(
                 reminderMinute = prefs.streakReminderMinute,
                 replaceExisting = true
             )
+        }
+    }
+
+    private fun updateThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            saveThemeMode(mode)
+        }
+    }
+
+    private fun updateSocialAlerts(enabled: Boolean) {
+        viewModelScope.launch {
+            saveNotifySocialAlerts(enabled)
         }
     }
 

@@ -1,7 +1,9 @@
 package com.moviclub.app.features.profile
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.AlertDialog
@@ -38,17 +42,21 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moviclub.app.core.designsystem.components.UserAvatar
 import com.moviclub.app.core.domain.model.League
+import com.moviclub.app.core.domain.model.ThemeMode
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.profile.components.DailyReminderNotificationGroup
 import com.moviclub.app.features.profile.components.ProfileOption
@@ -154,6 +162,11 @@ fun ProfileView(
                     color = MaterialTheme.colorScheme.primary
                 )
 
+                AppearanceCard(
+                    selectedMode = uiState.themeMode,
+                    onSelectMode = { mode -> onAction(ProfileAction.SelectThemeMode(mode)) }
+                )
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -202,6 +215,21 @@ fun ProfileView(
                             checked = uiState.notifyRankingAlerts,
                             onCheckedChange = { enabled ->
                                 onAction(ProfileAction.ToggleRankingAlerts(enabled))
+                            }
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outline
+                        )
+
+                        ProfileSwitchRow(
+                            title = "Notificações sociais",
+                            subtitle = "Chats recebidos, reações no feed e pedidos de amizade",
+                            leadingIcon = Icons.Outlined.NotificationsActive,
+                            checked = uiState.notifySocialAlerts,
+                            onCheckedChange = { enabled ->
+                                onAction(ProfileAction.ToggleSocialAlerts(enabled))
                             }
                         )
                     }
@@ -278,6 +306,121 @@ fun ProfileView(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun AppearanceCard(
+    selectedMode: ThemeMode,
+    onSelectMode: (ThemeMode) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "APARÊNCIA",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Tema do aplicativo",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Escolha entre tema do sistema, claro ou escuro",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemeMode.entries.forEach { mode ->
+                    val isSelected = mode == selectedMode
+                    Surface(
+                        onClick = { onSelectMode(mode) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { selected = isSelected },
+                        shape = CircleShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            }
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -431,6 +574,9 @@ private fun SignOutConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = {
             Text(
                 text = if (pendingCount > 0) {
@@ -516,6 +662,37 @@ private fun ProfileViewPreview() {
                 streakReminderMinute = 0,
                 isReminderTimeExpanded = true,
                 notifyRankingAlerts = true,
+                notifySocialAlerts = true,
+                themeMode = ThemeMode.SYSTEM,
+                isPublicOnGlobalRanking = true,
+                isOnline = true
+            ),
+            snackbarHostState = remember { SnackbarHostState() },
+            onAction = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1280)
+@Composable
+private fun ProfileViewDarkPreview() {
+    MoviClubTheme(darkTheme = true) {
+        ProfileView(
+            uiState = ProfileUiState(
+                displayName = "Lucas Silva",
+                username = "lucas_run",
+                profileScore = 84,
+                totalWorkouts = 14,
+                bestStreak = 6,
+                currentLeague = League.SILVER,
+                pendingSyncCount = 2,
+                notifyStreakReminder = true,
+                streakReminderHour = 19,
+                streakReminderMinute = 0,
+                isReminderTimeExpanded = false,
+                notifyRankingAlerts = true,
+                notifySocialAlerts = true,
+                themeMode = ThemeMode.DARK,
                 isPublicOnGlobalRanking = true,
                 isOnline = true
             ),

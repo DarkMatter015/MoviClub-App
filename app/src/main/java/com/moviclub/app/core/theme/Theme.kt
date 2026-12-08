@@ -1,7 +1,9 @@
 package com.moviclub.app.core.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,8 +29,35 @@ private val MoviClubColorScheme = lightColorScheme(
     onSurface = DeepGraphite,
     surfaceVariant = IceGray,
     onSurfaceVariant = Slate,
+    surfaceContainerLowest = PureWhite,
+    surfaceContainerLow = OffWhite,
+    surfaceContainer = IceGray,
+    surfaceContainerHigh = PureWhite,
+    surfaceContainerHighest = IceGray,
     outline = BorderGray,
     error = ActionRed
+)
+
+private val MoviClubDarkColorScheme = darkColorScheme(
+    primary = OffWhiteText,
+    onPrimary = MidnightBg,
+    secondary = CompetitionOrange,
+    onSecondary = PureWhite,
+    secondaryContainer = DarkOrangeContainer,
+    onSecondaryContainer = SoftOrangeAccent,
+    background = MidnightBg,
+    onBackground = OffWhiteText,
+    surface = DarkCard,
+    onSurface = OffWhiteText,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = CoolSlate,
+    surfaceContainerLowest = MidnightBg,
+    surfaceContainerLow = MidnightBg,
+    surfaceContainer = DarkCard,
+    surfaceContainerHigh = DarkSurfaceVariant,
+    surfaceContainerHighest = DarkSurfaceVariant,
+    outline = DarkBorder,
+    error = DarkActionRed
 )
 
 private val MoviClubTypography = Typography().let { base ->
@@ -56,7 +85,10 @@ data class MoviClubExtendedColors(
     val success: Color,
     val successContainer: Color,
     val warning: Color,
-    val warningContainer: Color
+    val warningContainer: Color,
+    val heroSurface: Color,
+    val onHeroSurface: Color,
+    val heroBorder: Color
 )
 
 /**
@@ -93,14 +125,27 @@ private val MoviClubTelemetry = MoviClubTelemetryTypography(
     )
 )
 
-private val LocalMoviClubColors = staticCompositionLocalOf {
-    MoviClubExtendedColors(
-        success = ConsistencyGreen,
-        successContainer = SoftMint,
-        warning = LeagueAmber,
-        warningContainer = SoftAmber
-    )
-}
+private val LightMoviClubColors = MoviClubExtendedColors(
+    success = ConsistencyGreen,
+    successContainer = SoftMint,
+    warning = LeagueAmber,
+    warningContainer = SoftAmber,
+    heroSurface = LightHeroSurface,
+    onHeroSurface = LightOnHeroSurface,
+    heroBorder = LightHeroBorder
+)
+
+private val DarkMoviClubColors = MoviClubExtendedColors(
+    success = DarkSuccessGreen,
+    successContainer = DarkSuccessContainer,
+    warning = DarkLeagueAmber,
+    warningContainer = DarkAmberContainer,
+    heroSurface = DarkHeroSurface,
+    onHeroSurface = DarkOnHeroSurface,
+    heroBorder = DarkHeroBorder
+)
+
+private val LocalMoviClubColors = staticCompositionLocalOf { LightMoviClubColors }
 
 private val LocalMoviClubTelemetry = staticCompositionLocalOf { MoviClubTelemetry }
 
@@ -114,18 +159,19 @@ object MoviClubTheme {
 }
 
 @Composable
-fun MoviClubTheme(content: @Composable () -> Unit) {
+fun MoviClubTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val colorScheme = if (darkTheme) MoviClubDarkColorScheme else MoviClubColorScheme
+    val extendedColors = if (darkTheme) DarkMoviClubColors else LightMoviClubColors
+
     CompositionLocalProvider(
-        LocalMoviClubColors provides MoviClubExtendedColors(
-            success = ConsistencyGreen,
-            successContainer = SoftMint,
-            warning = LeagueAmber,
-            warningContainer = SoftAmber
-        ),
+        LocalMoviClubColors provides extendedColors,
         LocalMoviClubTelemetry provides MoviClubTelemetry
     ) {
         MaterialTheme(
-            colorScheme = MoviClubColorScheme,
+            colorScheme = colorScheme,
             typography = MoviClubTypography,
             content = content
         )

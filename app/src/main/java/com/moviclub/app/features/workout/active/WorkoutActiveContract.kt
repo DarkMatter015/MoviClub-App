@@ -19,9 +19,6 @@ data class WorkoutActiveUiState(
     val steps: Int = 0,
     val currentSpeedMps: Float = 0f,
     val averagePaceSecPerKm: Int? = null,
-    val currentIntensity: Float = 0f,
-    val averageIntensity: Double = 0.0,
-    val recentIntensitySamples: List<Float> = emptyList(),
     val gpsStatus: GpsSignalStatus = GpsSignalStatus.SEARCHING,
     val routePoints: List<LatLngPoint> = emptyList(),
     val gymExercises: List<CompletedGymExercise> = emptyList(),
@@ -30,7 +27,6 @@ data class WorkoutActiveUiState(
     val totalVolumeKg: Double = 0.0,
     val estimatedCaloriesKcal: Int = 0,
     val estimatedPoints: Int = 0,
-    val showSensorMonitor: Boolean = false,
     val showShortWorkoutDialog: Boolean = false,
     val minWorkoutSeconds: Long = 300L,
     val isFinishing: Boolean = false,
@@ -48,7 +44,6 @@ data class WorkoutActiveUiState(
 sealed interface WorkoutActiveAction {
     data object Minimize : WorkoutActiveAction
     data object TogglePause : WorkoutActiveAction
-    data object ToggleSensorMonitor : WorkoutActiveAction
     data object RequestFinish : WorkoutActiveAction
     data object DismissShortWorkoutDialog : WorkoutActiveAction
     data object ConfirmDiscardWorkout : WorkoutActiveAction

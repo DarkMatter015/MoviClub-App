@@ -34,7 +34,7 @@ import com.moviclub.app.core.data.local.entity.WorkoutEntity
         CachedChatMessageEntity::class,
         GymRoutineEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class MoviClubDatabase : RoomDatabase() {

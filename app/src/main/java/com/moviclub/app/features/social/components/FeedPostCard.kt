@@ -1,9 +1,10 @@
 package com.moviclub.app.features.social.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Public
@@ -29,16 +30,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.moviclub.app.core.designsystem.components.CompactReactionBadge
+import com.moviclub.app.core.designsystem.components.ReactionOption
 import com.moviclub.app.core.designsystem.components.UserAvatar
+import com.moviclub.app.core.designsystem.components.WhatsAppReactionPopup
 import com.moviclub.app.core.domain.model.FeedPost
 import com.moviclub.app.core.domain.model.FeedReactionType
 import com.moviclub.app.core.domain.model.League
@@ -47,10 +58,13 @@ import com.moviclub.app.core.domain.model.PostAchievementBadge
 import com.moviclub.app.core.domain.model.PostVisibility
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.core.util.WorkoutPhotoCompressor
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
 
-@OptIn(ExperimentalLayoutApi::class)
+private val PtBrLocale: Locale = Locale.forLanguageTag("pt-BR")
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FeedPostCard(
     post: FeedPost,
@@ -64,16 +78,31 @@ fun FeedPostCard(
             WorkoutPhotoCompressor.decodeBase64ToImageBitmap(post.id, base64)
         }
     }
+    var showReactionPopup by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val cardShape = RoundedCornerShape(20.dp)
 
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .combinedClickable(
+                enabled = showReactionBar && isOnline,
+                onClick = {},
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showReactionPopup = true
+                }
+            ),
+        shape = cardShape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header: Avatar, Name, @username, relative time, League + Visibility
@@ -133,7 +162,7 @@ fun FeedPostCard(
                 }
             }
 
-            // Optional Camera Photo integrated with workout stats overlay/footer
+            // Optional Camera Photo
             if (photoBitmap != null) {
                 Box(
                     modifier = Modifier
@@ -151,69 +180,88 @@ fun FeedPostCard(
                 }
             }
 
-            // Workout Summary Metrics Strip
+            // Modality-Rich Workout Summary & Telemetry Strip
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = modalityIcon(post.modality),
-                                contentDescription = post.modality.displayName,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = modalityIcon(post.modality),
+                                    contentDescription = post.modality.displayName,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = post.modality.displayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (post.modality == Modality.GYM) {
+                                    val gymSubtitle = post.routineName?.takeIf { it.isNotBlank() }
+                                        ?: if (post.exercisesCount > 0) "${post.exercisesCount} exercícios" else null
+                                    if (gymSubtitle != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                        ) {
+                                            Text(
+                                                text = gymSubtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = post.modality.displayName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "+${post.points} PTS",
+                                style = MoviClubTheme.telemetry.medium,
+                                color = MaterialTheme.colorScheme.secondary
                             )
-                            Text(
-                                text = formatWorkoutSubtitle(
-                                    modality = post.modality,
-                                    durationSec = post.activeDurationSec,
-                                    distanceMeters = post.distanceMeters
-                                ),
-                                style = MoviClubTheme.telemetry.small,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (post.effectiveStreak > 0) {
+                                Text(
+                                    text = "🔥 ${post.effectiveStreak}d",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
 
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "+${post.points} PTS",
-                            style = MoviClubTheme.telemetry.medium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        if (post.effectiveStreak > 0) {
-                            Text(
-                                text = "🔥 ${post.effectiveStreak}d",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    ModalityTelemetryGrid(post = post)
                 }
             }
 
@@ -257,52 +305,145 @@ fun FeedPostCard(
                 )
             }
 
-            // Reaction Bar (likes/reactions only, no comments)
+            // Corner WhatsApp-style Reaction Badge + Anchored Popup
             if (showReactionBar) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FeedReactionType.entries.forEach { reaction ->
-                        val count = post.reactionCounts[reaction] ?: 0
-                        val selected = post.currentUserReaction == reaction
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(enabled = isOnline) { onReactionClick(reaction) },
-                            shape = CircleShape,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            border = if (selected) {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
-                            } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(text = reaction.emoji, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = if (count > 0) count.toString() else reaction.label,
-                                    style = if (count > 0) MoviClubTheme.telemetry.small else MaterialTheme.typography.labelMedium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
+                val sortedEmojis = remember(post.reactionCounts) {
+                    post.reactionCounts.entries
+                        .filter { it.value > 0 }
+                        .sortedByDescending { it.value }
+                        .map { it.key.emoji }
+                }
+                val totalCount = remember(post.reactionCounts) {
+                    post.reactionCounts.values.sum()
+                }
+                val reactionOptions = remember {
+                    FeedReactionType.entries.map { ReactionOption(it.emoji, it.accessibilityLabel) }
+                }
+                val density = LocalDensity.current
+                val popupOffsetY = remember(density) { with(density) { (-54).dp.roundToPx() } }
+
+                Box(modifier = Modifier.align(Alignment.End)) {
+                    CompactReactionBadge(
+                        activeEmojis = sortedEmojis,
+                        totalCount = totalCount,
+                        hasUserReacted = post.currentUserReaction != null,
+                        enabled = isOnline,
+                        onClick = {
+                            if (isOnline) {
+                                showReactionPopup = true
                             }
                         }
-                    }
+                    )
+                    WhatsAppReactionPopup(
+                        expanded = showReactionPopup,
+                        options = reactionOptions,
+                        selectedEmoji = post.currentUserReaction?.emoji,
+                        onSelect = { option ->
+                            showReactionPopup = false
+                            FeedReactionType.entries
+                                .firstOrNull { it.emoji == option.emoji }
+                                ?.let(onReactionClick)
+                        },
+                        onDismissRequest = { showReactionPopup = false },
+                        alignment = Alignment.TopEnd,
+                        offset = IntOffset(0, popupOffsetY)
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModalityTelemetryGrid(post: FeedPost) {
+    val metrics: List<Pair<String, String>> = when (post.modality) {
+        Modality.RUNNING -> listOf(
+            "Tempo" to formatDurationMetric(post.activeDurationSec),
+            "Distância" to formatDistanceMetric(post.distanceMeters),
+            "Pace" to formatPaceMetric(post.averagePaceSecPerKm),
+            "Calorias" to formatCaloriesMetric(post.caloriesKcal)
+        )
+
+        Modality.WALKING -> listOf(
+            "Tempo" to formatDurationMetric(post.activeDurationSec),
+            "Distância" to formatDistanceMetric(post.distanceMeters),
+            "Passos" to formatStepsMetric(post.steps),
+            "Calorias" to formatCaloriesMetric(post.caloriesKcal)
+        )
+
+        Modality.GYM -> listOf(
+            "Peso total" to formatCompactVolume(post.totalVolumeKg),
+            "Séries" to formatSetsMetric(post.completedSetsCount),
+            "Calorias" to formatCaloriesMetric(post.caloriesKcal),
+            "Tempo" to formatDurationMetric(post.activeDurationSec)
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TelemetryStatPill(
+                label = metrics[0].first,
+                value = metrics[0].second,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryStatPill(
+                label = metrics[1].first,
+                value = metrics[1].second,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TelemetryStatPill(
+                label = metrics[2].first,
+                value = metrics[2].second,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryStatPill(
+                label = metrics[3].first,
+                value = metrics[3].second,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MoviClubTheme.telemetry.small,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -348,8 +489,8 @@ private fun VisibilityChip(visibility: PostVisibility) {
 }
 
 private fun modalityIcon(modality: Modality) = when (modality) {
-    Modality.WALKING -> Icons.Outlined.DirectionsWalk
-    Modality.RUNNING -> Icons.Outlined.DirectionsRun
+    Modality.WALKING -> Icons.AutoMirrored.Outlined.DirectionsWalk
+    Modality.RUNNING -> Icons.AutoMirrored.Outlined.DirectionsRun
     Modality.GYM -> Icons.Outlined.FitnessCenter
 }
 
@@ -367,12 +508,50 @@ fun formatWorkoutSubtitle(
         "${totalMinutes} min"
     }
     return if (modality.usesLocation && distanceMeters >= 100.0) {
-        val km = String.format(Locale.getDefault(), "%.2f km", distanceMeters / 1000.0)
+        val km = String.format(PtBrLocale, "%.2f km", distanceMeters / 1000.0)
         "$durationText  •  $km"
     } else {
         durationText
     }
 }
+
+private fun formatDurationMetric(durationSec: Long): String {
+    val totalMinutes = max(1L, durationSec / 60L)
+    return if (totalMinutes >= 60L) {
+        val h = totalMinutes / 60L
+        val m = totalMinutes % 60L
+        "${h}h ${m}min"
+    } else {
+        "$totalMinutes min"
+    }
+}
+
+private fun formatDistanceMetric(distanceMeters: Double): String =
+    String.format(PtBrLocale, "%.2f km", distanceMeters.coerceAtLeast(0.0) / 1000.0)
+
+private fun formatPaceMetric(paceSecPerKm: Int?): String {
+    if (paceSecPerKm == null || paceSecPerKm <= 0) return "-:--"
+    val min = paceSecPerKm / 60
+    val sec = paceSecPerKm % 60
+    return String.format(Locale.US, "%d:%02d /km", min, sec)
+}
+
+private fun formatCaloriesMetric(caloriesKcal: Int): String =
+    if (caloriesKcal > 0) "$caloriesKcal kcal" else "--"
+
+private fun formatStepsMetric(steps: Int): String =
+    if (steps > 0) NumberFormat.getIntegerInstance(PtBrLocale).format(steps) else "--"
+
+private fun formatCompactVolume(totalVolumeKg: Double): String =
+    when {
+        totalVolumeKg <= 0.0 -> "--"
+        totalVolumeKg >= 1000.0 -> "${String.format(PtBrLocale, "%,.0f", totalVolumeKg)} kg"
+        totalVolumeKg % 1.0 == 0.0 -> "${totalVolumeKg.toInt()} kg"
+        else -> "${String.format(PtBrLocale, "%.1f", totalVolumeKg)} kg"
+    }
+
+private fun formatSetsMetric(completedSetsCount: Int): String =
+    if (completedSetsCount > 0) completedSetsCount.toString() else "--"
 
 private fun formatRelativeTime(createdAtMillis: Long): String {
     val diffMinutes = ((System.currentTimeMillis() - createdAtMillis) / 60_000L).coerceAtLeast(0L)
@@ -386,7 +565,7 @@ private fun formatRelativeTime(createdAtMillis: Long): String {
 
 @Preview(showBackground = true)
 @Composable
-private fun FeedPostCardPreview() {
+private fun FeedPostCardRunningPreview() {
     MoviClubTheme {
         FeedPostCard(
             post = FeedPost(
@@ -400,6 +579,9 @@ private fun FeedPostCardPreview() {
                 modality = Modality.RUNNING,
                 activeDurationSec = 46 * 60L,
                 distanceMeters = 6_450.0,
+                caloriesKcal = 420,
+                steps = 7_120,
+                averagePaceSecPerKm = 312,
                 points = 340,
                 weeklyBonusAwarded = 100,
                 effectiveStreak = 6,
@@ -413,10 +595,48 @@ private fun FeedPostCardPreview() {
                 ),
                 reactionCounts = mapOf(
                     FeedReactionType.FIRE to 4,
-                    FeedReactionType.CLAP to 2
+                    FeedReactionType.MUSCLE to 2
                 ),
                 currentUserReaction = FeedReactionType.FIRE,
                 createdAtMillis = System.currentTimeMillis() - 18 * 60_000L
+            ),
+            isOnline = true,
+            onReactionClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FeedPostCardGymPreview() {
+    MoviClubTheme {
+        FeedPostCard(
+            post = FeedPost(
+                id = "p2",
+                authorUid = "u2",
+                authorDisplayName = "Ana Silva",
+                authorUsername = "ana_fit",
+                authorPhotoUrl = null,
+                authorLeague = League.DIAMOND,
+                workoutId = "w2",
+                modality = Modality.GYM,
+                activeDurationSec = 52 * 60L,
+                distanceMeters = 0.0,
+                caloriesKcal = 260,
+                totalVolumeKg = 4_200.0,
+                completedSetsCount = 18,
+                exercisesCount = 6,
+                routineName = "Treino A — Peito & Tríceps",
+                points = 290,
+                weeklyBonusAwarded = 0,
+                effectiveStreak = 9,
+                caption = "Carga subiu bem hoje!",
+                photoBase64 = null,
+                visibility = PostVisibility.FRIENDS,
+                badges = listOf(PostAchievementBadge.HIGH_SCORE_SESSION),
+                reactionCounts = emptyMap(),
+                currentUserReaction = null,
+                createdAtMillis = System.currentTimeMillis() - 45 * 60_000L
             ),
             isOnline = true,
             onReactionClick = {}

@@ -67,9 +67,11 @@ import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.workout.components.CompletedGymExercisesSection
-import com.moviclub.app.features.workout.components.IntensityChartCard
 import com.moviclub.app.features.workout.components.WorkoutMetric
 import com.moviclub.app.features.workout.components.computePaceSecPerKm
+import com.moviclub.app.features.workout.components.countPerformedExercises
+import com.moviclub.app.features.workout.components.formatAverageSpeedKmh
+import com.moviclub.app.features.workout.components.formatCadence
 import com.moviclub.app.features.workout.components.formatDistanceKm
 import com.moviclub.app.features.workout.components.formatFullDateTime
 import com.moviclub.app.features.workout.components.formatHumanDuration
@@ -77,9 +79,6 @@ import com.moviclub.app.features.workout.components.formatMultiplier
 import com.moviclub.app.features.workout.components.formatPaceMinPerKm
 import com.moviclub.app.features.workout.components.formatShortDateTime
 import com.moviclub.app.features.workout.components.formatVolumeKg
-import java.util.Locale
-
-private val PtBr: Locale = Locale.forLanguageTag("pt-BR")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,12 +230,6 @@ fun WorkoutDetailView(
                         CompletedGymExercisesSection(exercises = workout.gymExercises)
                     }
 
-                    IntensityChartCard(
-                        samples = workout.intensitySamples,
-                        averageIntensity = workout.averageIntensity,
-                        maxIntensity = workout.maxIntensity
-                    )
-
                     if (!workout.description.isNullOrBlank()) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -344,81 +337,157 @@ fun WorkoutDetailView(
 
 @Composable
 private fun DetailMetricsGrid(workout: Workout) {
+    val pointsValue = if (workout.weeklyBonusAwarded > 0) {
+        "+${workout.points} (+${workout.weeklyBonusAwarded})"
+    } else {
+        "+${workout.points}"
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val pointsValue = if (workout.weeklyBonusAwarded > 0) {
-                "+${workout.points} (+${workout.weeklyBonusAwarded})"
-            } else {
-                "+${workout.points}"
-            }
-            WorkoutMetric(
-                value = pointsValue,
-                label = "PONTOS (${formatMultiplier(workout.modality)})",
-                highlightAccent = true,
-                modifier = Modifier.weight(1f)
-            )
-            WorkoutMetric(
-                value = "${workout.caloriesKcal}",
-                label = "CALORIAS (KCAL)",
-                modifier = Modifier.weight(1f)
-            )
-        }
+        WorkoutMetric(
+            value = pointsValue,
+            label = "PONTOS (${formatMultiplier(workout.modality)})",
+            highlightAccent = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            WorkoutMetric(
-                value = formatHumanDuration(workout.activeDurationSec),
-                label = "DURAÇÃO ATIVA",
-                modifier = Modifier.weight(1f)
-            )
-            if (workout.modality == Modality.GYM) {
-                WorkoutMetric(
-                    value = formatVolumeKg(workout.totalVolumeKg),
-                    label = "VOLUME TOTAL (KG)",
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                WorkoutMetric(
-                    value = formatDistanceKm(workout.distanceMeters),
-                    label = "DISTÂNCIA (KM)",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (workout.modality == Modality.GYM) {
-                WorkoutMetric(
-                    value = "${workout.completedSetsCount}",
-                    label = "SÉRIES CONCLUÍDAS",
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
+        when (workout.modality) {
+            Modality.WALKING -> {
                 val pace = computePaceSecPerKm(workout.activeDurationSec, workout.distanceMeters)
-                WorkoutMetric(
-                    value = formatPaceMinPerKm(pace),
-                    label = if (workout.modality == Modality.WALKING) "RITMO (MIN/KM)" else "PACE (MIN/KM)",
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = formatHumanDuration(workout.activeDurationSec),
+                        label = "DURAÇÃO ATIVA",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = formatDistanceKm(workout.distanceMeters),
+                        label = "DISTÂNCIA (KM)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = "${workout.steps}",
+                        label = "PASSOS",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = formatPaceMinPerKm(pace),
+                        label = "RITMO MÉDIO (MIN/KM)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = formatCadence(workout.steps, workout.activeDurationSec),
+                        label = "CADÊNCIA (PASSOS/MIN)",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = "${workout.caloriesKcal}",
+                        label = "CALORIAS (KCAL)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
-            WorkoutMetric(
-                value = if (workout.modality == Modality.GYM) {
-                    String.format(PtBr, "%.1f m/s²", workout.averageIntensity)
-                } else {
-                    "${workout.steps}"
-                },
-                label = if (workout.modality == Modality.GYM) "INTENSIDADE MÉDIA" else "PASSOS",
-                modifier = Modifier.weight(1f)
-            )
+            Modality.RUNNING -> {
+                val pace = computePaceSecPerKm(workout.activeDurationSec, workout.distanceMeters)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = formatHumanDuration(workout.activeDurationSec),
+                        label = "DURAÇÃO ATIVA",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = formatDistanceKm(workout.distanceMeters),
+                        label = "DISTÂNCIA (KM)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = formatPaceMinPerKm(pace),
+                        label = "PACE MÉDIO (MIN/KM)",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = formatAverageSpeedKmh(workout.activeDurationSec, workout.distanceMeters),
+                        label = "VELOCIDADE MÉDIA (KM/H)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = "${workout.steps}",
+                        label = "PASSOS",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = "${workout.caloriesKcal}",
+                        label = "CALORIAS (KCAL)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Modality.GYM -> {
+                val exercisesDone = countPerformedExercises(workout.gymExercises)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = formatHumanDuration(workout.activeDurationSec),
+                        label = "DURAÇÃO ATIVA",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = formatVolumeKg(workout.totalVolumeKg),
+                        label = "VOLUME TOTAL (KG)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkoutMetric(
+                        value = "${workout.completedSetsCount}",
+                        label = "SÉRIES CONCLUÍDAS",
+                        modifier = Modifier.weight(1f)
+                    )
+                    WorkoutMetric(
+                        value = "$exercisesDone",
+                        label = "EXERCÍCIOS FEITOS",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                WorkoutMetric(
+                    value = "${workout.caloriesKcal}",
+                    label = "CALORIAS (KCAL)",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

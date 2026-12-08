@@ -7,6 +7,7 @@ import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
 import com.moviclub.app.core.domain.model.SensorSensitivity
+import com.moviclub.app.core.domain.model.ThemeMode
 import com.moviclub.app.core.domain.model.UserPreferences
 import com.moviclub.app.core.domain.model.UserProfile
 import com.moviclub.app.core.domain.model.WeeklyGoalType
@@ -166,6 +167,52 @@ class ProfileViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun selectThemeModePersistsPreferenceAndUpdatesUiState() = runTest(testDispatcher) {
+        val userRepo = FakeUserRepository(currentProfile = sampleProfile())
+        val viewModel = createViewModel(userRepository = userRepo)
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.themeMode)
+
+        viewModel.onAction(ProfileAction.SelectThemeMode(ThemeMode.DARK))
+        advanceUntilIdle()
+
+        assertEquals(ThemeMode.DARK, viewModel.uiState.value.themeMode)
+        assertEquals(ThemeMode.DARK, userRepo.lastThemeMode)
+
+        viewModel.onAction(ProfileAction.SelectThemeMode(ThemeMode.LIGHT))
+        advanceUntilIdle()
+
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.themeMode)
+        assertEquals(ThemeMode.LIGHT, userRepo.lastThemeMode)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun toggleSocialAlertsPersistsPreferenceAndUpdatesUiState() = runTest(testDispatcher) {
+        val userRepo = FakeUserRepository(currentProfile = sampleProfile())
+        val viewModel = createViewModel(userRepository = userRepo)
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.notifySocialAlerts)
+
+        viewModel.onAction(ProfileAction.ToggleSocialAlerts(false))
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.notifySocialAlerts)
+        assertEquals(false, userRepo.lastNotifySocialAlerts)
+
+        viewModel.onAction(ProfileAction.ToggleSocialAlerts(true))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.notifySocialAlerts)
+        assertEquals(true, userRepo.lastNotifySocialAlerts)
+        collectJob.cancel()
+    }
+
     private fun createViewModel(
         userRepository: FakeUserRepository = FakeUserRepository(currentProfile = sampleProfile()),
         notificationScheduler: FakeNotificationScheduler = FakeNotificationScheduler(),
@@ -175,7 +222,9 @@ class ProfileViewModelTest {
         authRepository = FakeAuthRepository(pendingSyncCount = pendingSyncCount),
         userRepository = userRepository,
         networkMonitor = FakeNetworkMonitor(online = online),
-        notificationScheduler = notificationScheduler
+        notificationScheduler = notificationScheduler,
+        saveThemeMode = userRepository::setThemeMode,
+        saveNotifySocialAlerts = userRepository::setNotifySocialAlerts
     )
 
     private fun sampleProfile(isPublic: Boolean = true) = UserProfile(
@@ -261,6 +310,18 @@ class ProfileViewModelTest {
     ) : UserRepository {
         private val profileFlow = MutableStateFlow(currentProfile)
         private val prefsFlow = MutableStateFlow(UserPreferences())
+        var lastThemeMode: ThemeMode? = null
+        var lastNotifySocialAlerts: Boolean? = null
+
+        suspend fun setThemeMode(mode: ThemeMode) {
+            lastThemeMode = mode
+            prefsFlow.value = prefsFlow.value.copy(themeMode = mode)
+        }
+
+        suspend fun setNotifySocialAlerts(enabled: Boolean) {
+            lastNotifySocialAlerts = enabled
+            prefsFlow.value = prefsFlow.value.copy(notifySocialAlerts = enabled)
+        }
 
         override fun observeCurrentUserProfile(): Flow<UserProfile?> = profileFlow
         override fun observeUserPreferences(): Flow<UserPreferences> = prefsFlow

@@ -1,21 +1,28 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Preserve stack trace attributes for crash diagnostics
+-keepattributes SourceFile,LineNumberTable
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Firestore DTOs mapped via runtime reflection (DocumentSnapshot.toObject)
+-keep class com.moviclub.app.core.data.remote.dto.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Kotlinx Serialization models, enums, and Navigation @Serializable routes
+-keepclassmembers class kotlinx.serialization.json.** { *; }
+-keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+-dontwarn kotlinx.serialization.**
+-keep @kotlinx.serialization.Serializable class com.moviclub.app.** { *; }
+-keepclassmembers class com.moviclub.app.**$$serializer { *; }
+-keep class com.moviclub.app.core.domain.model.** { *; }
+-keep class com.moviclub.app.features.**Route** { *; }
+-keep class com.moviclub.app.navigation.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# WorkManager + HiltWorker reflection
+-keep class * extends androidx.work.CoroutineWorker {
+    public <init>(...);
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(...);
+}
+
+# OSMDroid map overlays and tile providers
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**

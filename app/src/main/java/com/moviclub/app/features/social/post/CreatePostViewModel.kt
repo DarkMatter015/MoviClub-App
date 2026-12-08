@@ -8,6 +8,7 @@ import com.moviclub.app.core.data.local.dao.WorkoutDao
 import com.moviclub.app.core.data.mapper.toDomain
 import com.moviclub.app.core.data.repository.AuthRepository
 import com.moviclub.app.core.data.repository.FeedRepository
+import com.moviclub.app.core.domain.calculator.CaloriesCalculator
 import com.moviclub.app.core.domain.calculator.PointsCalculator
 import com.moviclub.app.core.domain.calculator.SocialGamificationCalculator
 import com.moviclub.app.core.domain.model.FeedPost
@@ -101,11 +102,53 @@ class CreatePostViewModel @Inject constructor(
             activeModality == Modality.RUNNING -> (activeDurationSec / 60.0) * 160.0
             else -> (activeDurationSec / 60.0) * 85.0
         }
+        val completedSetsCount = when {
+            selectedWorkout != null -> selectedWorkout.completedSetsCount
+            activeModality == Modality.GYM -> ((activeDurationSec / 60L) / 3L).toInt().coerceAtLeast(6)
+            else -> 0
+        }
+        val totalVolumeKg = when {
+            selectedWorkout != null -> selectedWorkout.totalVolumeKg
+            activeModality == Modality.GYM -> (activeDurationSec / 60.0) * 85.0
+            else -> 0.0
+        }
+        val exercisesCount = when {
+            selectedWorkout != null -> selectedWorkout.gymExercises.size
+            activeModality == Modality.GYM -> 5
+            else -> 0
+        }
+        val routineName = when {
+            selectedWorkout != null && activeModality == Modality.GYM ->
+                selectedWorkout.description?.takeIf { it.isNotBlank() }
+            selectedWorkout == null && activeModality == Modality.GYM -> "Treino de Força"
+            else -> null
+        }
+        val steps = when {
+            selectedWorkout != null -> selectedWorkout.steps
+            activeModality == Modality.WALKING -> ((activeDurationSec / 60L) * 105L).toInt()
+            activeModality == Modality.RUNNING -> ((activeDurationSec / 60L) * 155L).toInt()
+            else -> 0
+        }
+        val averagePaceSecPerKm = if (activeModality.usesLocation && distanceMeters >= 50.0 && activeDurationSec > 0L) {
+            (activeDurationSec / (distanceMeters / 1000.0)).toInt().coerceIn(60, 3600)
+        } else {
+            null
+        }
+        val caloriesKcal = selectedWorkout?.caloriesKcal?.takeIf { it > 0 }
+            ?: CaloriesCalculator.estimate(
+                modality = activeModality,
+                activeDurationSec = activeDurationSec,
+                distanceMeters = distanceMeters,
+                completedGymSets = completedSetsCount,
+                totalGymVolumeKg = totalVolumeKg
+            )
         val points = selectedWorkout?.points ?: PointsCalculator.calculate(
             modality = activeModality,
             activeMinutes = activeDurationSec / 60.0,
             distanceKilometers = distanceMeters / 1000.0,
-            averageIntensity = 2.0
+            averageIntensity = 2.0,
+            completedGymSets = completedSetsCount,
+            totalGymVolumeKg = totalVolumeKg
         )
         val weeklyBonus = selectedWorkout?.weeklyBonusAwarded ?: 0
         val streak = DateTimeKeys.effectiveStreak(
@@ -133,6 +176,13 @@ class CreatePostViewModel @Inject constructor(
             modality = activeModality,
             activeDurationSec = activeDurationSec,
             distanceMeters = distanceMeters,
+            caloriesKcal = caloriesKcal,
+            steps = steps,
+            averagePaceSecPerKm = averagePaceSecPerKm,
+            totalVolumeKg = totalVolumeKg,
+            completedSetsCount = completedSetsCount,
+            exercisesCount = exercisesCount,
+            routineName = routineName,
             points = points,
             weeklyBonusAwarded = weeklyBonus,
             effectiveStreak = streak,
@@ -205,16 +255,24 @@ class CreatePostViewModel @Inject constructor(
 
         viewModelScope.launch {
             formState.update { it.copy(isSubmitting = true) }
+            val preview = current.previewPost
             val result = feedRepository.createPost(
                 workoutId = workoutId,
                 modality = current.selectedModality,
-                activeDurationSec = current.previewPost.activeDurationSec,
-                distanceMeters = current.previewPost.distanceMeters,
+                activeDurationSec = preview.activeDurationSec,
+                distanceMeters = preview.distanceMeters,
                 points = current.points,
                 weeklyBonusAwarded = current.weeklyBonusAwarded,
                 caption = current.caption,
                 photoBase64 = current.photoBase64,
-                visibility = current.visibility
+                visibility = current.visibility,
+                caloriesKcal = preview.caloriesKcal,
+                steps = preview.steps,
+                averagePaceSecPerKm = preview.averagePaceSecPerKm,
+                totalVolumeKg = preview.totalVolumeKg,
+                completedSetsCount = preview.completedSetsCount,
+                exercisesCount = preview.exercisesCount,
+                routineName = preview.routineName
             )
             formState.update { it.copy(isSubmitting = false) }
             result.onSuccess {

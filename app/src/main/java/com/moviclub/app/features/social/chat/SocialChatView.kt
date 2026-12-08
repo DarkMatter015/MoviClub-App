@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -25,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,12 +44,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.moviclub.app.core.designsystem.components.CompactReactionBadge
+import com.moviclub.app.core.designsystem.components.ReactionOption
 import com.moviclub.app.core.designsystem.components.UserAvatar
+import com.moviclub.app.core.designsystem.components.WhatsAppReactionPopup
 import com.moviclub.app.core.domain.model.ChatMessage
 import com.moviclub.app.core.domain.model.ChatReactionType
 import com.moviclub.app.core.theme.MoviClubTheme
@@ -201,6 +206,7 @@ fun SocialChatView(
                             ChatBubbleRow(
                                 message = message,
                                 isMine = message.senderUid == uiState.currentUid,
+                                isOnline = uiState.isOnline,
                                 showReactionPicker = uiState.activeReactionTargetMessageId == message.id,
                                 onLongPress = {
                                     if (uiState.isOnline) {
@@ -299,11 +305,28 @@ private fun DayHeaderPill(date: LocalDate) {
 private fun ChatBubbleRow(
     message: ChatMessage,
     isMine: Boolean,
+    isOnline: Boolean,
     showReactionPicker: Boolean,
     onLongPress: () -> Unit,
     onDismissPicker: () -> Unit,
     onSelectReaction: (ChatReactionType) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val popupOffsetY = remember(density) { with(density) { (-52).dp.roundToPx() } }
+    val reactionOptions = remember {
+        ChatReactionType.entries.map { ReactionOption(it.emoji, it.accessibilityLabel) }
+    }
+    val sortedEmojis = remember(message.reactionCounts) {
+        message.reactionCounts.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .map { it.key.emoji }
+    }
+    val totalReactions = remember(message.reactionCounts) {
+        message.reactionCounts.values.sum()
+    }
+
     val bubbleShape = RoundedCornerShape(
         topStart = 18.dp,
         topEnd = 18.dp,
@@ -327,107 +350,89 @@ private fun ChatBubbleRow(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = if (totalReactions > 0) 10.dp else 0.dp),
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
     ) {
         Box {
-            Column(
-                horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 290.dp)
+                    .clip(bubbleShape)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            if (isOnline) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPress()
+                            }
+                        }
+                    ),
+                shape = bubbleShape,
+                color = containerColor,
+                border = if (isMine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Surface(
+                Column(
+                    modifier = Modifier.padding(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 10.dp,
+                        bottom = if (totalReactions > 0) 14.dp else 10.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor
+                    )
+                    Text(
+                        text = formatMessageTime(message.createdAtMillis),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = timeColor,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                }
+            }
+
+            if (totalReactions > 0) {
+                val userReaction = message.currentUserReaction
+                CompactReactionBadge(
+                    activeEmojis = sortedEmojis,
+                    totalCount = totalReactions,
+                    hasUserReacted = userReaction != null,
+                    enabled = isOnline,
+                    showEmptyPlaceholder = false,
+                    onClick = {
+                        if (userReaction != null) {
+                            onSelectReaction(userReaction)
+                        } else if (isOnline) {
+                            onLongPress()
+                        }
+                    },
                     modifier = Modifier
-                        .widthIn(max = 290.dp)
-                        .clip(bubbleShape)
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = onLongPress
-                        ),
-                    shape = bubbleShape,
-                    color = containerColor,
-                    border = if (isMine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = textColor
+                        .align(if (isMine) Alignment.BottomEnd else Alignment.BottomStart)
+                        .offset(
+                            x = if (isMine) (-8).dp else 8.dp,
+                            y = 12.dp
                         )
-                        Text(
-                            text = formatMessageTime(message.createdAtMillis),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = timeColor,
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                    }
-                }
-
-                if (message.reactionCounts.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        message.reactionCounts.entries.forEach { (type, count) ->
-                            val isSelected = message.currentUserReaction == type
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
-                                    }
-                                )
-                            ) {
-                                Text(
-                                    text = if (count > 1) "${type.emoji} $count" else type.emoji,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                )
             }
 
-            DropdownMenu(
+            WhatsAppReactionPopup(
                 expanded = showReactionPicker,
+                options = reactionOptions,
+                selectedEmoji = message.currentUserReaction?.emoji,
+                onSelect = { option ->
+                    ChatReactionType.entries
+                        .firstOrNull { it.emoji == option.emoji }
+                        ?.let(onSelectReaction)
+                },
                 onDismissRequest = onDismissPicker,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ChatReactionType.entries.forEach { reaction ->
-                        val active = message.currentUserReaction == reaction
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .combinedClickable(onClick = { onSelectReaction(reaction) }),
-                            shape = CircleShape,
-                            color = if (active) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        ) {
-                            Text(
-                                text = reaction.emoji,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
+                alignment = if (isMine) Alignment.TopEnd else Alignment.TopStart,
+                offset = IntOffset(0, popupOffsetY)
+            )
         }
     }
 }
