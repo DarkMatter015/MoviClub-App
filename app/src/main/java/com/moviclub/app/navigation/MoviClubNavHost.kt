@@ -17,7 +17,7 @@ import com.moviclub.app.features.auth.LoginRoute
 import com.moviclub.app.features.auth.OnboardingRoute
 import com.moviclub.app.features.auth.SplashRoute
 import com.moviclub.app.features.auth.authGraph
-import com.moviclub.app.features.home.HomeRoute
+import com.moviclub.app.features.home.homeGraph
 import com.moviclub.app.features.profile.SensorDiagnosticsRoute
 import com.moviclub.app.features.profile.SyncQueueRoute
 import com.moviclub.app.features.profile.profileGraph
@@ -63,13 +63,21 @@ fun MoviClubApp() {
                 onNavigateToHome = navigateToMainHome,
                 onNavigateToOnboarding = navigateToOnboardingClearingStack
             )
-            composable(BottomNavItem.HOME.route) {
-                HomeRoute(
-                    onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
-                    onOpenTraining = { navController.navigate(BottomNavItem.TRAINING.route) },
-                    onOpenSyncQueue = { navController.navigate(SyncQueueRoute) }
-                )
-            }
+            homeGraph(
+                onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
+                onOpenTraining = {
+                    navController.navigate(BottomNavItem.TRAINING.route) {
+                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenSyncQueue = { navController.navigate(SyncQueueRoute) },
+                onOpenSocialRankings = { navController.navigate("social?tab=rankings") },
+                onOpenSocialFriends = { navController.navigate("social?tab=friends") },
+                // TODO: navegar para "workout_detail/$workoutId" quando workoutGraph for registrado.
+                onOpenWorkoutDetail = { }
+            )
             trainingGraph(
                 onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
                 // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
