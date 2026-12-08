@@ -18,7 +18,9 @@ import com.moviclub.app.features.auth.OnboardingRoute
 import com.moviclub.app.features.auth.SplashRoute
 import com.moviclub.app.features.auth.authGraph
 import com.moviclub.app.features.home.HomeRoute
-import com.moviclub.app.features.profile.ProfileRoute
+import com.moviclub.app.features.profile.SensorDiagnosticsRoute
+import com.moviclub.app.features.profile.SyncQueueRoute
+import com.moviclub.app.features.profile.profileGraph
 import com.moviclub.app.features.social.CreatePostRoute
 import com.moviclub.app.features.social.socialGraph
 import com.moviclub.app.features.training.trainingGraph
@@ -64,20 +66,21 @@ fun MoviClubApp() {
             composable(BottomNavItem.HOME.route) {
                 HomeRoute(
                     onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
-                    onOpenTraining = { navController.navigate(BottomNavItem.TRAINING.route) }
+                    onOpenTraining = { navController.navigate(BottomNavItem.TRAINING.route) },
+                    onOpenSyncQueue = { navController.navigate(SyncQueueRoute) }
                 )
             }
             trainingGraph(
                 onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
                 // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
                 onOpenWorkoutDetail = { },
-                // TODO: navegar para "sensor_diagnostics" quando a tela de diagnóstico for registrada.
-                onOpenSensorDiagnostics = { }
+                onOpenSensorDiagnostics = { navController.navigate(SensorDiagnosticsRoute) }
             )
             socialGraph(navController = navController)
-            composable(BottomNavItem.PROFILE.route) {
-                ProfileRoute(onNavigateToLogin = navigateToLoginClearingStack)
-            }
+            profileGraph(
+                navController = navController,
+                onNavigateToLogin = navigateToLoginClearingStack
+            )
             composable(
                 route = "workout/{modality}",
                 arguments = listOf(navArgument("modality") { type = NavType.StringType })

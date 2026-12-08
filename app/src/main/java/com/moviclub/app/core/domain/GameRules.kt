@@ -29,4 +29,32 @@ object GameRules {
     const val USERNAME_MIN_LENGTH = 3
     const val USERNAME_MAX_LENGTH = 20
     val USERNAME_REGEX: Regex = Regex("^[a-z0-9_]{3,20}$")
+
+    // Profile Score (0..100 over the last 30 days)
+    const val PROFILE_SCORE_WINDOW_DAYS = 30L
+    const val PROFILE_SCORE_TARGET_ACTIVE_DAYS = 16.0
+    const val PROFILE_SCORE_REFERENCE_AVG_POINTS = 300.0
+    const val PROFILE_SCORE_CONSISTENCY_WEIGHT = 60.0
+    const val PROFILE_SCORE_INTENSITY_WEIGHT = 40.0
+    const val PROFILE_SCORE_MIN = 0
+    const val PROFILE_SCORE_MAX = 100
+
+    // Sensors, GPS & Recording Checkpoints
+    const val INTENSITY_WINDOW_SECONDS = 5L
+    const val RECORDING_CHECKPOINT_SECONDS = 20L
+    const val ACCELEROMETER_HIGH_PASS_ALPHA = 0.85f
+    const val ACCELEROMETER_SMOOTHING_ALPHA = 0.25f
+    const val ACCELEROMETER_AXIS_DEADZONE = 0.25f
+    const val ACCELEROMETER_MAGNITUDE_DEADZONE = 0.35f
+    const val ACCELEROMETER_MAX_DISPLAY_MAGNITUDE = 16.0f
+    const val STEP_FALLBACK_MIN_INTERVAL_MS = 420L
+    const val STEP_FALLBACK_HYSTERESIS_RATIO = 0.6f
+    const val GPS_UPDATE_INTERVAL_MS = 3_000L
+    const val GPS_MIN_DISPLACEMENT_METERS = 8f
+    const val GPS_MAX_ACCURACY_METERS = 30f
+    const val GPS_MAX_SPEED_METERS_PER_SECOND = 12.0
+
+    // Local Notifications
+    const val STREAK_REMINDER_TARGET_HOUR = 19
+    const val MONTH_CLOSING_REMINDER_DAYS_REMAINING = 2
 }

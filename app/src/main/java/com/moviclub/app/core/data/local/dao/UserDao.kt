@@ -23,6 +23,48 @@ interface UserDao {
     @Upsert
     suspend fun upsertProfile(entity: UserProfileEntity)
 
+    @Query(
+        "UPDATE user_profile SET display_name = :displayName, username = :username, " +
+            "updated_at = :updatedAt WHERE uid = :uid"
+    )
+    suspend fun updateIdentity(
+        uid: String,
+        displayName: String,
+        username: String,
+        updatedAt: Long
+    )
+
+    @Query(
+        "UPDATE user_profile SET weekly_goal_type = :goalType, weekly_goal_target = :target, " +
+            "updated_at = :updatedAt WHERE uid = :uid"
+    )
+    suspend fun updateWeeklyGoal(
+        uid: String,
+        goalType: String,
+        target: Int,
+        updatedAt: Long
+    )
+
+    @Query(
+        "UPDATE user_profile SET is_public_ranking = :isPublic, updated_at = :updatedAt " +
+            "WHERE uid = :uid"
+    )
+    suspend fun updateGlobalRankingVisibility(
+        uid: String,
+        isPublic: Boolean,
+        updatedAt: Long
+    )
+
+    @Query(
+        "UPDATE user_profile SET profile_score = :profileScore, updated_at = :updatedAt " +
+            "WHERE uid = :uid"
+    )
+    suspend fun updateProfileScore(
+        uid: String,
+        profileScore: Int,
+        updatedAt: Long
+    )
+
     @Query("SELECT * FROM modality_progress WHERE uid = :uid")
     fun observeModalityProgress(uid: String): Flow<List<ModalityProgressEntity>>
 

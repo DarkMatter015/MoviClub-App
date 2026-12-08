@@ -5,9 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.moviclub.app.core.domain.GameRules
+import com.moviclub.app.core.domain.model.SensorSensitivity
+import com.moviclub.app.core.domain.model.UserPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,6 +59,22 @@ class UserPreferencesDataStore @Inject constructor(
         prefs[LAST_WORKOUT_SYNC_MILLIS] ?: 0L
     }
 
+    val userPreferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
+        UserPreferences(
+            sensorSensitivity = SensorSensitivity.fromNameOrDefault(prefs[SENSOR_SENSITIVITY]),
+            keepScreenOn = prefs[KEEP_SCREEN_ON] ?: true,
+            workoutFeedbackHaptics = prefs[WORKOUT_FEEDBACK_HAPTICS] ?: true,
+            notifyStreakReminder = prefs[NOTIFY_STREAK_REMINDER] ?: true,
+            streakReminderHour = (prefs[STREAK_REMINDER_HOUR] ?: GameRules.STREAK_REMINDER_TARGET_HOUR)
+                .coerceIn(0, 23),
+            streakReminderMinute = (prefs[STREAK_REMINDER_MINUTE] ?: 0)
+                .coerceIn(0, 59),
+            notifyRankingAlerts = prefs[NOTIFY_RANKING_ALERTS] ?: true,
+            lastSocialSyncMillis = prefs[LAST_SOCIAL_SYNC_MILLIS] ?: 0L,
+            lastWorkoutSyncMillis = prefs[LAST_WORKOUT_SYNC_MILLIS] ?: 0L
+        )
+    }
+
     suspend fun getActiveUid(): String? = activeUid.first()
 
     suspend fun setActiveUid(uid: String?) {
@@ -88,6 +108,13 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setNotifyStreakReminder(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[NOTIFY_STREAK_REMINDER] = enabled
+        }
+    }
+
+    suspend fun setStreakReminderTime(hour: Int, minute: Int) {
+        dataStore.edit { prefs ->
+            prefs[STREAK_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            prefs[STREAK_REMINDER_MINUTE] = minute.coerceIn(0, 59)
         }
     }
 
@@ -125,6 +152,8 @@ class UserPreferencesDataStore @Inject constructor(
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val WORKOUT_FEEDBACK_HAPTICS = booleanPreferencesKey("workout_feedback_haptics")
         val NOTIFY_STREAK_REMINDER = booleanPreferencesKey("notify_streak_reminder")
+        val STREAK_REMINDER_HOUR = intPreferencesKey("streak_reminder_hour")
+        val STREAK_REMINDER_MINUTE = intPreferencesKey("streak_reminder_minute")
         val NOTIFY_RANKING_ALERTS = booleanPreferencesKey("notify_ranking_alerts")
         val LAST_SOCIAL_SYNC_MILLIS = longPreferencesKey("last_social_sync_millis")
         val LAST_WORKOUT_SYNC_MILLIS = longPreferencesKey("last_workout_sync_millis")
