@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,10 +26,12 @@ import com.moviclub.app.core.theme.MoviClubTheme
 @Composable
 fun LogoutButton(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSigningOut: Boolean = false
 ) {
     OutlinedButton(
         onClick = onClick,
+        enabled = !isSigningOut,
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp),
@@ -38,16 +41,24 @@ fun LogoutButton(
             contentColor = MaterialTheme.colorScheme.error
         )
     ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.Logout,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "Sair da Conta",
-            fontWeight = FontWeight.SemiBold
-        )
+        if (isSigningOut) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.error
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Logout,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Sair da Conta",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 

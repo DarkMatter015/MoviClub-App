@@ -1,9 +1,7 @@
 package com.moviclub.app.features.profile.edit
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,9 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.moviclub.app.core.designsystem.components.UserAvatar
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.profile.components.ProfileSubScreenScaffold
-import com.moviclub.app.features.profile.components.formatInitials
 
 @Composable
 fun EditProfileView(
@@ -56,19 +55,11 @@ fun EditProfileView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .background(MaterialTheme.colorScheme.secondary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = formatInitials(uiState.displayName),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                UserAvatar(
+                    displayName = uiState.displayName.ifBlank { "Atleta MoviClub" },
+                    photoUrl = uiState.photoUrl,
+                    size = 76.dp
+                )
                 Text(
                     text = "Avatar sincronizado com sua conta Google",
                     style = MaterialTheme.typography.bodySmall,
@@ -93,6 +84,7 @@ fun EditProfileView(
                         onValueChange = { onAction(EditProfileAction.DisplayNameChanged(it)) },
                         label = { Text("Nome de exibição") },
                         singleLine = true,
+                        enabled = !uiState.isSaving,
                         isError = uiState.displayNameError != null,
                         supportingText = {
                             uiState.displayNameError?.let { Text(it) }
@@ -107,6 +99,7 @@ fun EditProfileView(
                         label = { Text("Nome de usuário") },
                         prefix = { Text("@") },
                         singleLine = true,
+                        enabled = !uiState.isSaving,
                         isError = uiState.usernameError != null,
                         supportingText = {
                             uiState.usernameError?.let { Text(it) }
@@ -114,6 +107,14 @@ fun EditProfileView(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    uiState.saveError?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
 
@@ -131,7 +132,15 @@ fun EditProfileView(
                     contentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
-                Text("Salvar alterações", fontWeight = FontWeight.Bold)
+                if (uiState.isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSecondary
+                    )
+                } else {
+                    Text("Salvar alterações", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

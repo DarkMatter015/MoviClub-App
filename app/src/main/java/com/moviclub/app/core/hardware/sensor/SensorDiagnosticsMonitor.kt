@@ -11,6 +11,9 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import com.moviclub.app.core.domain.model.SensorSensitivity
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlin.math.sqrt
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +41,10 @@ data class SensorDiagnosticsSnapshot(
  *
  * Mantém todo acesso a `SensorManager` e `LocationManager` fora de Views e ViewModels.
  */
-class SensorDiagnosticsMonitor(private val appContext: Context) {
+@Singleton
+class SensorDiagnosticsMonitor @Inject constructor(
+    @param:ApplicationContext private val appContext: Context
+) {
 
     fun observe(sensitivity: SensorSensitivity): Flow<SensorDiagnosticsSnapshot> = callbackFlow {
         val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager

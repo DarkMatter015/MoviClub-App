@@ -5,5 +5,10 @@ enum class SensorSensitivity(
     val stepThreshold: Float
 ) {
     STANDARD("Padrão", stepThreshold = 1.8f),
-    HIGH("Alta", stepThreshold = 1.2f)
+    HIGH("Alta", stepThreshold = 1.2f);
+
+    companion object {
+        fun fromNameOrDefault(value: String?): SensorSensitivity =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: STANDARD
+    }
 }

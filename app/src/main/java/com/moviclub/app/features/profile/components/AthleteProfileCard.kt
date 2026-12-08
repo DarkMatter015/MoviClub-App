@@ -1,14 +1,10 @@
 package com.moviclub.app.features.profile.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
@@ -28,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.moviclub.app.core.designsystem.components.UserAvatar
 import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.theme.MoviClubTheme
 
@@ -35,6 +32,7 @@ import com.moviclub.app.core.theme.MoviClubTheme
 fun AthleteProfileCard(
     displayName: String,
     username: String,
+    photoUrl: String?,
     profileScore: Int,
     bestStreakDays: Int,
     totalWorkouts: Int,
@@ -44,6 +42,7 @@ fun AthleteProfileCard(
 ) {
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val mutedOnPrimary = onPrimary.copy(alpha = 0.72f)
+    val formattedUsername = if (username.isNotBlank()) "@$username" else "@seu_usuario"
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -56,25 +55,16 @@ fun AthleteProfileCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Avatar/iniciais + Nome + @username + Ícone de edição (edit_profile)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(MaterialTheme.colorScheme.secondary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = formatInitials(displayName),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                UserAvatar(
+                    displayName = displayName,
+                    photoUrl = photoUrl,
+                    size = 52.dp
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -88,7 +78,7 @@ fun AthleteProfileCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "@$username",
+                        text = formattedUsername,
                         style = MaterialTheme.typography.bodyMedium,
                         color = mutedOnPrimary,
                         maxLines = 1,
@@ -110,7 +100,6 @@ fun AthleteProfileCard(
                 }
             }
 
-            // Nota do Perfil (0 a 100) + legenda oficial dos últimos 30 dias
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +133,6 @@ fun AthleteProfileCard(
 
             HorizontalDivider(color = onPrimary.copy(alpha = 0.12f))
 
-            // 3 indicadores rápidos: Melhor Streak, Total de Treinos e Liga Atual
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -215,6 +203,7 @@ private fun AthleteProfileCardPreview() {
         AthleteProfileCard(
             displayName = "Allan Silva",
             username = "allan_movi",
+            photoUrl = null,
             profileScore = 84,
             bestStreakDays = 14,
             totalWorkouts = 38,

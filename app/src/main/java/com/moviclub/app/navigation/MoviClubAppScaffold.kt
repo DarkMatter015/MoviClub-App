@@ -43,7 +43,7 @@ fun MoviClubAppScaffold(
                             selected = selected,
                             onClick = {
                                 navController.navigate(item.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    popUpTo(BottomNavItem.HOME.route) { saveState = true }
                                     launchSingleTop = true
                                     restoreState = true
                                 }

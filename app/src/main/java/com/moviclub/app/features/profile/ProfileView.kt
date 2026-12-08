@@ -48,6 +48,7 @@ fun ProfileView(
             AthleteProfileCard(
                 displayName = uiState.displayName,
                 username = uiState.username,
+                photoUrl = uiState.photoUrl,
                 profileScore = uiState.profileScore,
                 bestStreakDays = uiState.bestStreakDays,
                 totalWorkouts = uiState.totalWorkouts,
@@ -72,17 +73,19 @@ fun ProfileView(
 
         item(key = "logout_action") {
             LogoutButton(
-                onClick = { onAction(ProfileAction.RequestLogout) }
+                onClick = { onAction(ProfileAction.RequestLogout) },
+                isSigningOut = uiState.isSigningOut
             )
         }
     }
 
     if (uiState.showLogoutDialog) {
         LogoutConfirmDialog(
-            pendingSyncCount = uiState.pendingSyncCount,
+            pendingSyncCount = uiState.pendingSyncCountAtLogoutPrompt,
             onSyncBeforeLogout = { onAction(ProfileAction.SyncBeforeLogout) },
             onConfirmLogout = { onAction(ProfileAction.ConfirmLogout) },
-            onDismiss = { onAction(ProfileAction.DismissLogoutDialog) }
+            onDismiss = { onAction(ProfileAction.DismissLogoutDialog) },
+            isSigningOut = uiState.isSigningOut
         )
     }
 }

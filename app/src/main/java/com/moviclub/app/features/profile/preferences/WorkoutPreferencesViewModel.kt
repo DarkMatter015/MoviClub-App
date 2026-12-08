@@ -3,20 +3,33 @@ package com.moviclub.app.features.profile.preferences
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.moviclub.app.core.data.local.dao.UserDao
+import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
+import com.moviclub.app.core.data.repository.AuthRepository
+import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.WeeklyGoalType
+import com.moviclub.app.core.util.DispatcherProvider
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class WorkoutPreferencesUiState(
     val goalType: WeeklyGoalType = WeeklyGoalType.WORKOUTS_COUNT,
-    val weeklyGoalTarget: Int = 3,
+    val weeklyGoalTarget: Int = GameRules.DEFAULT_WEEKLY_WORKOUTS_TARGET,
     val hapticsEnabled: Boolean = true,
     val soundAlertsEnabled: Boolean = false,
     val keepScreenOn: Boolean = true
@@ -41,48 +54,98 @@ sealed interface WorkoutPreferencesEffect {
     data object NavigateBack : WorkoutPreferencesEffect
 }
 
-class WorkoutPreferencesViewModel(
-    initialState: WorkoutPreferencesUiState = WorkoutPreferencesUiState()
+@HiltViewModel
+class WorkoutPreferencesViewModel @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val userDao: UserDao,
+    private val preferencesDataStore: UserPreferencesDataStore,
+    private val firestore: FirebaseFirestore,
+    private val dispatchers: DispatcherProvider
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(initialState)
-    val uiState: StateFlow<WorkoutPreferencesUiState> = _uiState.asStateFlow()
+    private val soundAlerts = MutableStateFlow(false)
 
     private val effects = Channel<WorkoutPreferencesEffect>(Channel.BUFFERED)
     val effect: Flow<WorkoutPreferencesEffect> = effects.receiveAsFlow()
+
+    val uiState: StateFlow<WorkoutPreferencesUiState> = combine(
+        authRepository.observeCurrentUserProfile(),
+        preferencesDataStore.workoutFeedbackHaptics,
+        preferencesDataStore.keepScreenOn,
+        soundAlerts
+    ) { profile, haptics, keepScreenOn, sound ->
+        WorkoutPreferencesUiState(
+            goalType = profile?.weeklyGoalType ?: WeeklyGoalType.WORKOUTS_COUNT,
+            weeklyGoalTarget = profile?.weeklyGoalTarget ?: GameRules.DEFAULT_WEEKLY_WORKOUTS_TARGET,
+            hapticsEnabled = haptics,
+            soundAlertsEnabled = sound,
+            keepScreenOn = keepScreenOn
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = WorkoutPreferencesUiState()
+    )
 
     fun onAction(action: WorkoutPreferencesAction) {
         when (action) {
             is WorkoutPreferencesAction.SelectGoalType -> {
                 val defaultTarget = when (action.type) {
-                    WeeklyGoalType.WORKOUTS_COUNT -> 3
-                    WeeklyGoalType.POINTS -> 500
+                    WeeklyGoalType.WORKOUTS_COUNT -> GameRules.DEFAULT_WEEKLY_WORKOUTS_TARGET
+                    WeeklyGoalType.POINTS -> GameRules.DEFAULT_WEEKLY_POINTS_TARGET
                 }
-                _uiState.update { it.copy(goalType = action.type, weeklyGoalTarget = defaultTarget) }
-                // TODO: persistir weekly_goal_type e weekly_goal_target no Room/Firestore.
+                persistWeeklyGoal(action.type, defaultTarget)
             }
 
             is WorkoutPreferencesAction.SelectGoalTarget -> {
-                _uiState.update { it.copy(weeklyGoalTarget = action.target) }
-                // TODO: persistir weekly_goal_target no Room/Firestore.
+                persistWeeklyGoal(uiState.value.goalType, action.target)
             }
 
             is WorkoutPreferencesAction.ToggleHaptics -> {
-                _uiState.update { it.copy(hapticsEnabled = action.enabled) }
-                // TODO: persistir workout_feedback_haptics no Preferences DataStore.
+                viewModelScope.launch { preferencesDataStore.setWorkoutFeedbackHaptics(action.enabled) }
             }
 
             is WorkoutPreferencesAction.ToggleSoundAlerts -> {
-                _uiState.update { it.copy(soundAlertsEnabled = action.enabled) }
+                soundAlerts.value = action.enabled
             }
 
             is WorkoutPreferencesAction.ToggleKeepScreenOn -> {
-                _uiState.update { it.copy(keepScreenOn = action.enabled) }
-                // TODO: persistir keep_screen_on no Preferences DataStore.
+                viewModelScope.launch { preferencesDataStore.setKeepScreenOn(action.enabled) }
             }
 
             WorkoutPreferencesAction.Back -> {
                 viewModelScope.launch { effects.send(WorkoutPreferencesEffect.NavigateBack) }
+            }
+        }
+    }
+
+    private fun persistWeeklyGoal(type: WeeklyGoalType, target: Int) {
+        viewModelScope.launch {
+            withContext(dispatchers.io) {
+                val uid = preferencesDataStore.getActiveUid()
+                    ?: authRepository.currentUserUid
+                    ?: return@withContext
+                val existing = userDao.getProfile(uid) ?: return@withContext
+                userDao.upsertProfile(
+                    existing.copy(
+                        weeklyGoalType = type.name,
+                        weeklyGoalTarget = target,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                runCatching {
+                    firestore.collection("users")
+                        .document(uid)
+                        .set(
+                            mapOf(
+                                "weeklyGoalType" to type.name,
+                                "weeklyGoalTarget" to target,
+                                "updatedAt" to Timestamp.now()
+                            ),
+                            SetOptions.merge()
+                        )
+                        .await()
+                }
             }
         }
     }

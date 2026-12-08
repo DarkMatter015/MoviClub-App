@@ -1,12 +1,26 @@
 package com.moviclub.app.core.domain.model
 
+import com.moviclub.app.core.domain.GameRules
+
 enum class League(
     val displayName: String,
     val minPoints: Int,
     val maxPoints: Int?
 ) {
-    BRONZE("Bronze", 0, 499),
-    SILVER("Prata", 500, 1499),
-    GOLD("Ouro", 1500, 2999),
-    DIAMOND("Diamante", 3000, null)
+    BRONZE("Bronze", 0, GameRules.BRONZE_MAX_POINTS),
+    SILVER("Prata", GameRules.SILVER_MIN_POINTS, GameRules.SILVER_MAX_POINTS),
+    GOLD("Ouro", GameRules.GOLD_MIN_POINTS, GameRules.GOLD_MAX_POINTS),
+    DIAMOND("Diamante", GameRules.DIAMOND_MIN_POINTS, null);
+
+    companion object {
+        fun fromPoints(points: Int): League = when {
+            points >= GameRules.DIAMOND_MIN_POINTS -> DIAMOND
+            points >= GameRules.GOLD_MIN_POINTS -> GOLD
+            points >= GameRules.SILVER_MIN_POINTS -> SILVER
+            else -> BRONZE
+        }
+
+        fun fromNameOrDefault(value: String?): League =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: BRONZE
+    }
 }

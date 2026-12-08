@@ -3,8 +3,11 @@ package com.moviclub.app.features.profile.sensors
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.domain.model.SensorSensitivity
-import com.moviclub.app.core.hardware.sensor.SensorDiagnosticsSnapshot
+import com.moviclub.app.core.hardware.sensor.SensorDiagnosticsMonitor
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -13,7 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,22 +55,24 @@ sealed interface SensorDiagnosticsEffect {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class SensorDiagnosticsViewModel(
-    sensorStreamFactory: (SensorSensitivity) -> Flow<SensorDiagnosticsSnapshot> = {
-        flowOf(SensorDiagnosticsSnapshot())
-    }
+@HiltViewModel
+class SensorDiagnosticsViewModel @Inject constructor(
+    sensorMonitor: SensorDiagnosticsMonitor,
+    private val preferencesDataStore: UserPreferencesDataStore
 ) : ViewModel() {
 
-    private val sensitivity = MutableStateFlow(SensorSensitivity.STANDARD)
     private val stepOffset = MutableStateFlow(0)
     private var latestRawSteps = 0
+
+    private val sensitivityFlow: Flow<SensorSensitivity> =
+        preferencesDataStore.sensorSensitivity.map { SensorSensitivity.fromNameOrDefault(it) }
 
     private val effects = Channel<SensorDiagnosticsEffect>(Channel.BUFFERED)
     val effect: Flow<SensorDiagnosticsEffect> = effects.receiveAsFlow()
 
     val uiState: StateFlow<SensorDiagnosticsUiState> = combine(
-        sensitivity.flatMapLatest { selected -> sensorStreamFactory(selected) },
-        sensitivity,
+        sensitivityFlow.flatMapLatest { selected -> sensorMonitor.observe(selected) },
+        sensitivityFlow,
         stepOffset
     ) { snapshot, selectedSensitivity, offset ->
         latestRawSteps = snapshot.detectedSteps
@@ -98,8 +103,9 @@ class SensorDiagnosticsViewModel(
         when (action) {
             is SensorDiagnosticsAction.SelectSensitivity -> {
                 stepOffset.value = 0
-                sensitivity.value = action.sensitivity
-                // TODO: persistir sensor_sensitivity no Preferences DataStore.
+                viewModelScope.launch {
+                    preferencesDataStore.setSensorSensitivity(action.sensitivity.name)
+                }
             }
 
             SensorDiagnosticsAction.ResetStepTest -> {

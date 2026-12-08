@@ -18,7 +18,8 @@ fun LogoutConfirmDialog(
     pendingSyncCount: Int,
     onSyncBeforeLogout: () -> Unit,
     onConfirmLogout: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isSigningOut: Boolean = false
 ) {
     if (pendingSyncCount > 0) {
         AlertDialog(
@@ -28,6 +29,7 @@ fun LogoutConfirmDialog(
             confirmButton = {
                 Button(
                     onClick = onSyncBeforeLogout,
+                    enabled = !isSigningOut,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
                         contentColor = MaterialTheme.colorScheme.onSecondary
@@ -38,16 +40,17 @@ fun LogoutConfirmDialog(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, enabled = !isSigningOut) {
                         Text("Cancelar")
                     }
                     TextButton(
                         onClick = onConfirmLogout,
+                        enabled = !isSigningOut,
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
                         )
                     ) {
-                        Text("Sair mesmo assim")
+                        Text(if (isSigningOut) "Saindo..." else "Sair mesmo assim")
                     }
                 }
             }
@@ -56,19 +59,25 @@ fun LogoutConfirmDialog(
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Sair da conta") },
-            text = { Text("Seus treinos estão sincronizados. Deseja encerrar sua sessão no MoviClub?") },
+            text = {
+                Text(
+                    "Seus treinos estão sincronizados. Os dados locais de cache serão limpos " +
+                        "neste aparelho e você precisará entrar novamente com sua conta Google."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = onConfirmLogout,
+                    enabled = !isSigningOut,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error
                     )
                 ) {
-                    Text("Sair")
+                    Text(if (isSigningOut) "Saindo..." else "Sair")
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = onDismiss, enabled = !isSigningOut) {
                     Text("Cancelar")
                 }
             }
