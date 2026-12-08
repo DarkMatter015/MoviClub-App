@@ -1,6 +1,7 @@
 package com.moviclub.app.features.training
 
 import androidx.compose.runtime.Immutable
+import com.moviclub.app.core.domain.model.GymRoutine
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
 import com.moviclub.app.core.domain.model.Workout
@@ -30,6 +31,8 @@ data class TrainingStats(
 data class TrainingUiState(
     val modalities: List<ModalityProgress> = emptyList(),
     val selectedModality: Modality = Modality.WALKING,
+    val gymRoutines: List<GymRoutine> = emptyList(),
+    val routineToDelete: GymRoutine? = null,
     val statsPeriod: StatsPeriod = StatsPeriod.WEEK,
     val stats: TrainingStats = TrainingStats(),
     val historyFilter: HistoryFilter = HistoryFilter.ALL,
@@ -46,10 +49,17 @@ sealed interface TrainingAction {
     data object StartWorkout : TrainingAction
     data object OpenSensorDiagnostics : TrainingAction
     data class OpenWorkout(val workoutId: String) : TrainingAction
+    data object CreateGymRoutine : TrainingAction
+    data class EditGymRoutine(val routineId: String) : TrainingAction
+    data class StartGymRoutine(val routineId: String) : TrainingAction
+    data class RequestDeleteGymRoutine(val routine: GymRoutine) : TrainingAction
+    data object ConfirmDeleteGymRoutine : TrainingAction
+    data object DismissDeleteGymRoutine : TrainingAction
 }
 
 sealed interface TrainingEffect {
-    data class StartWorkout(val modality: Modality) : TrainingEffect
+    data class StartWorkout(val modality: Modality, val routineId: String? = null) : TrainingEffect
     data object NavigateToSensorDiagnostics : TrainingEffect
     data class NavigateToWorkoutDetail(val workoutId: String) : TrainingEffect
+    data class NavigateToGymRoutineEditor(val routineId: String?) : TrainingEffect
 }

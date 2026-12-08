@@ -37,11 +37,19 @@ data class Workout(
     val status: WorkoutStatus = WorkoutStatus.COMPLETED,
     val syncAttempts: Int = 0,
     val lastSyncError: String? = null,
-    val syncedAt: Long? = null
+    val syncedAt: Long? = null,
+    val caloriesKcal: Int = 0,
+    val gymExercises: List<CompletedGymExercise> = emptyList()
 ) {
     val totalAwardedPoints: Int
         get() = points + weeklyBonusAwarded
 
     val canEditOrDelete: Boolean
         get() = syncStatus != SyncStatus.SYNCED
+
+    val totalVolumeKg: Double
+        get() = gymExercises.sumOf { it.totalVolumeKg }
+
+    val completedSetsCount: Int
+        get() = gymExercises.sumOf { it.completedSetsCount }
 }

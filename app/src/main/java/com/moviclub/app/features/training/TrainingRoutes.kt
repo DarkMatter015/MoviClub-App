@@ -15,8 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.moviclub.app.core.domain.model.Modality
@@ -26,13 +26,19 @@ const val TRAINING_ROUTE = "training"
 fun NavGraphBuilder.trainingGraph(
     onStartWorkout: (Modality) -> Unit,
     onOpenWorkoutDetail: (workoutId: String) -> Unit,
-    onOpenSensorDiagnostics: () -> Unit
+    onOpenSensorDiagnostics: () -> Unit,
+    onStartRoutineWorkout: (modality: Modality, routineId: String) -> Unit = { modality, _ ->
+        onStartWorkout(modality)
+    },
+    onOpenRoutineEditor: (routineId: String?) -> Unit = {}
 ) {
     composable(TRAINING_ROUTE) {
         TrainingRoute(
             onStartWorkout = onStartWorkout,
             onOpenWorkoutDetail = onOpenWorkoutDetail,
-            onOpenSensorDiagnostics = onOpenSensorDiagnostics
+            onOpenSensorDiagnostics = onOpenSensorDiagnostics,
+            onStartRoutineWorkout = onStartRoutineWorkout,
+            onOpenRoutineEditor = onOpenRoutineEditor
         )
     }
 }
@@ -43,24 +49,43 @@ fun TrainingRoute(
     onOpenWorkoutDetail: (workoutId: String) -> Unit,
     onOpenSensorDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: TrainingViewModel = viewModel()
+    onStartRoutineWorkout: (modality: Modality, routineId: String) -> Unit = { modality, _ ->
+        onStartWorkout(modality)
+    },
+    onOpenRoutineEditor: (routineId: String?) -> Unit = {},
+    viewModel: TrainingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val currentOnStartWorkout by rememberUpdatedState(onStartWorkout)
+    val currentOnStartRoutineWorkout by rememberUpdatedState(onStartRoutineWorkout)
     val currentOnOpenWorkoutDetail by rememberUpdatedState(onOpenWorkoutDetail)
     val currentOnOpenSensorDiagnostics by rememberUpdatedState(onOpenSensorDiagnostics)
+    val currentOnOpenRoutineEditor by rememberUpdatedState(onOpenRoutineEditor)
 
-    // Modalidade aguardando a resposta do diálogo de permissões.
     var pendingModality by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRoutineId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val dispatchStart: (Modality, String?) -> Unit = { modality, routineId ->
+        if (routineId != null) {
+            currentOnStartRoutineWorkout(modality, routineId)
+        } else {
+            currentOnStartWorkout(modality)
+        }
+    }
 
     // O treino segue mesmo se o usuário negar (RNF05): sem GPS, grava apenas com acelerômetro/tempo.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        pendingModality?.let { name -> Modality.valueOf(name) }?.let(currentOnStartWorkout)
+        val modality = pendingModality?.let { name -> Modality.fromNameOrDefault(name) }
+        val routineId = pendingRoutineId
         pendingModality = null
+        pendingRoutineId = null
+        if (modality != null) {
+            dispatchStart(modality, routineId)
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -69,14 +94,16 @@ fun TrainingRoute(
                 is TrainingEffect.StartWorkout -> {
                     val missing = requiredPermissions(effect.modality).filterNot { context.hasPermission(it) }
                     if (missing.isEmpty()) {
-                        currentOnStartWorkout(effect.modality)
+                        dispatchStart(effect.modality, effect.routineId)
                     } else {
                         pendingModality = effect.modality.name
+                        pendingRoutineId = effect.routineId
                         permissionLauncher.launch(missing.toTypedArray())
                     }
                 }
                 TrainingEffect.NavigateToSensorDiagnostics -> currentOnOpenSensorDiagnostics()
                 is TrainingEffect.NavigateToWorkoutDetail -> currentOnOpenWorkoutDetail(effect.workoutId)
+                is TrainingEffect.NavigateToGymRoutineEditor -> currentOnOpenRoutineEditor(effect.routineId)
             }
         }
     }

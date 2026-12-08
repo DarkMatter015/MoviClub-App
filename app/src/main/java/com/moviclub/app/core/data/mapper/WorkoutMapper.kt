@@ -1,9 +1,13 @@
 package com.moviclub.app.core.data.mapper
 
 import com.google.firebase.Timestamp
+import com.moviclub.app.core.data.local.entity.GymRoutineEntity
 import com.moviclub.app.core.data.local.entity.WorkoutEntity
 import com.moviclub.app.core.data.remote.dto.WorkoutDto
+import com.moviclub.app.core.domain.model.CompletedGymExercise
+import com.moviclub.app.core.domain.model.GymRoutine
 import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.domain.model.RoutineExerciseTemplate
 import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.core.domain.model.WorkoutStatus
@@ -21,6 +25,14 @@ fun WorkoutEntity.toDomain(): Workout {
             emptyList()
         } else {
             workoutMapperJson.decodeFromString<List<Float>>(intensitySamplesJson)
+        }
+    }.getOrDefault(emptyList())
+
+    val parsedGymExercises = runCatching {
+        if (gymExercisesJson.isBlank()) {
+            emptyList()
+        } else {
+            workoutMapperJson.decodeFromString<List<CompletedGymExercise>>(gymExercisesJson)
         }
     }.getOrDefault(emptyList())
 
@@ -48,7 +60,9 @@ fun WorkoutEntity.toDomain(): Workout {
         status = WorkoutStatus.fromNameOrDefault(status),
         syncAttempts = syncAttempts,
         lastSyncError = lastSyncError,
-        syncedAt = syncedAt
+        syncedAt = syncedAt,
+        caloriesKcal = caloriesKcal,
+        gymExercises = parsedGymExercises
     )
 }
 
@@ -86,7 +100,9 @@ fun Workout.toEntity(): WorkoutEntity {
         syncStatus = syncStatus.name,
         syncAttempts = syncAttempts,
         lastSyncError = lastSyncError,
-        syncedAt = syncedAt
+        syncedAt = syncedAt,
+        caloriesKcal = caloriesKcal,
+        gymExercisesJson = if (gymExercises.isEmpty()) "" else workoutMapperJson.encodeToString(gymExercises)
     )
 }
 
@@ -125,7 +141,9 @@ fun WorkoutDto.toEntity(fallbackId: String, fallbackUid: String): WorkoutEntity 
         syncStatus = SyncStatus.SYNCED.name,
         syncAttempts = 0,
         lastSyncError = null,
-        syncedAt = syncedMillis
+        syncedAt = syncedMillis,
+        caloriesKcal = caloriesKcal.coerceAtLeast(0),
+        gymExercisesJson = gymExercisesJson
     )
 }
 
@@ -150,5 +168,34 @@ fun Workout.toDto(userDisplayName: String): WorkoutDto = WorkoutDto(
     weeklyBonusAwarded = weeklyBonusAwarded,
     monthKey = monthKey,
     weekKey = weekKey,
+    caloriesKcal = caloriesKcal,
+    totalVolumeKg = totalVolumeKg,
+    gymExercisesJson = if (gymExercises.isEmpty()) "" else workoutMapperJson.encodeToString(gymExercises),
     createdAt = Timestamp.now()
+)
+
+fun GymRoutineEntity.toDomain(): GymRoutine {
+    val parsedExercises = runCatching {
+        if (exercisesJson.isBlank()) emptyList()
+        else workoutMapperJson.decodeFromString<List<RoutineExerciseTemplate>>(exercisesJson)
+    }.getOrDefault(emptyList())
+    return GymRoutine(
+        id = id,
+        uid = uid,
+        name = name,
+        notes = notes,
+        exercises = parsedExercises,
+        lastPerformedAt = lastPerformedAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun GymRoutine.toEntity(): GymRoutineEntity = GymRoutineEntity(
+    id = id,
+    uid = uid,
+    name = name,
+    notes = notes,
+    exercisesJson = workoutMapperJson.encodeToString(exercises),
+    lastPerformedAt = lastPerformedAt,
+    updatedAt = updatedAt
 )

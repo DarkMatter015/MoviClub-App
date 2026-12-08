@@ -2,14 +2,18 @@ package com.moviclub.app.core.di
 
 import com.moviclub.app.core.data.repository.AuthRepository
 import com.moviclub.app.core.data.repository.AuthRepositoryImpl
+import com.moviclub.app.core.data.repository.AssetExerciseCatalogRepository
 import com.moviclub.app.core.data.repository.ChatRepository
 import com.moviclub.app.core.data.repository.ChatRepositoryImpl
+import com.moviclub.app.core.data.repository.ExerciseCatalogRepository
 import com.moviclub.app.core.data.repository.FeedRepository
 import com.moviclub.app.core.data.repository.FeedRepositoryImpl
 import com.moviclub.app.core.data.repository.SocialRepository
 import com.moviclub.app.core.data.repository.SocialRepositoryImpl
 import com.moviclub.app.core.data.repository.UserRepository
 import com.moviclub.app.core.data.repository.UserRepositoryImpl
+import com.moviclub.app.core.data.repository.WorkoutRepository
+import com.moviclub.app.core.data.repository.WorkoutRepositoryImpl
 import com.moviclub.app.core.sync.ConnectivityNetworkMonitor
 import com.moviclub.app.core.sync.NetworkMonitor
 import com.moviclub.app.core.sync.NotificationScheduler
@@ -57,6 +61,18 @@ abstract class RepositoryModule {
     abstract fun bindChatRepository(
         impl: ChatRepositoryImpl
     ): ChatRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindExerciseCatalogRepository(
+        impl: AssetExerciseCatalogRepository
+    ): ExerciseCatalogRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindWorkoutRepository(
+        impl: WorkoutRepositoryImpl
+    ): WorkoutRepository
 
     @Binds
     @Singleton

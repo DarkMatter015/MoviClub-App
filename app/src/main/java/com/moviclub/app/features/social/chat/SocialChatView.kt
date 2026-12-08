@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -71,6 +72,7 @@ fun SocialChatView(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
@@ -78,12 +80,22 @@ fun SocialChatView(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize().imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
+    LaunchedEffect(imeBottom) {
+        if (imeBottom > 0 && uiState.messages.isNotEmpty()) {
+            listState.scrollToItem(uiState.messages.lastIndex)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+        ) {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
@@ -139,8 +151,77 @@ fun SocialChatView(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
-        },
-        bottomBar = {
+
+            if (!uiState.isOnline) {
+                SocialOfflineBanner(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (uiState.messages.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text(
+                                text = "Comece a conversa! Segure uma mensagem para reagir com emojis.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(
+                            items = uiState.messages,
+                            key = { _, msg -> msg.id }
+                        ) { index, message ->
+                            val previousDate = uiState.messages.getOrNull(index - 1)?.let {
+                                localDateFromMillis(it.createdAtMillis)
+                            }
+                            val currentDate = localDateFromMillis(message.createdAtMillis)
+                            if (previousDate != currentDate) {
+                                DayHeaderPill(date = currentDate)
+                            }
+
+                            ChatBubbleRow(
+                                message = message,
+                                isMine = message.senderUid == uiState.currentUid,
+                                showReactionPicker = uiState.activeReactionTargetMessageId == message.id,
+                                onLongPress = {
+                                    if (uiState.isOnline) {
+                                        onAction(SocialChatAction.OpenReactionPicker(message.id))
+                                    }
+                                },
+                                onDismissPicker = { onAction(SocialChatAction.DismissReactionPicker) },
+                                onSelectReaction = { reaction ->
+                                    onAction(SocialChatAction.ToggleReaction(message.id, reaction))
+                                }
+                            )
+                        }
+                    }
+                }
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -180,71 +261,6 @@ fun SocialChatView(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Enviar")
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (!uiState.isOnline) {
-                SocialOfflineBanner(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-
-            if (uiState.messages.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Text(
-                            text = "Comece a conversa! Segure uma mensagem para reagir com emojis.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(
-                        items = uiState.messages,
-                        key = { _, msg -> msg.id }
-                    ) { index, message ->
-                        val previousDate = uiState.messages.getOrNull(index - 1)?.let {
-                            localDateFromMillis(it.createdAtMillis)
-                        }
-                        val currentDate = localDateFromMillis(message.createdAtMillis)
-                        if (previousDate != currentDate) {
-                            DayHeaderPill(date = currentDate)
-                        }
-
-                        ChatBubbleRow(
-                            message = message,
-                            isMine = message.senderUid == uiState.currentUid,
-                            showReactionPicker = uiState.activeReactionTargetMessageId == message.id,
-                            onLongPress = {
-                                if (uiState.isOnline) {
-                                    onAction(SocialChatAction.OpenReactionPicker(message.id))
-                                }
-                            },
-                            onDismissPicker = { onAction(SocialChatAction.DismissReactionPicker) },
-                            onSelectReaction = { reaction ->
-                                onAction(SocialChatAction.ToggleReaction(message.id, reaction))
-                            }
-                        )
                     }
                 }
             }

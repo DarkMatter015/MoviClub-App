@@ -3,6 +3,7 @@ package com.moviclub.app.core.di
 import android.content.Context
 import androidx.room.Room
 import com.moviclub.app.core.data.local.MoviClubDatabase
+import com.moviclub.app.core.data.local.dao.GymRoutineDao
 import com.moviclub.app.core.data.local.dao.SocialCacheDao
 import com.moviclub.app.core.data.local.dao.UserDao
 import com.moviclub.app.core.data.local.dao.WorkoutDao
@@ -40,4 +41,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideSocialCacheDao(database: MoviClubDatabase): SocialCacheDao = database.socialCacheDao()
+
+    @Provides
+    @Singleton
+    fun provideGymRoutineDao(database: MoviClubDatabase): GymRoutineDao = database.gymRoutineDao()
 }

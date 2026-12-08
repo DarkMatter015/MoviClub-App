@@ -66,7 +66,7 @@ class HomeViewModel @Inject constructor(
             } else {
                 val weekKey = DateTimeKeys.currentWeekKey()
                 val monthKey = DateTimeKeys.currentMonthKey()
-                val leagueScopeKey = "LEAGUE_${profile.currentLeague.name}:$monthKey"
+                val leagueScopeKey = "${monthKey}_MY_LEAGUE"
 
                 val workoutFlow = combine(
                     workoutDao.observeWorkoutsByWeek(profile.uid, weekKey),

@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.moviclub.app.core.data.local.dao.SocialCacheDao
+import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.data.mapper.decodeReactionsJson
 import com.moviclub.app.core.data.mapper.encodeReactionsJson
 import com.moviclub.app.core.data.mapper.toCacheEntity
@@ -23,11 +24,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -50,6 +53,7 @@ class ChatRepositoryImpl @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     private val socialCacheDao: SocialCacheDao,
+    private val preferencesDataStore: UserPreferencesDataStore,
     private val networkMonitor: NetworkMonitor,
     private val dispatchers: DispatcherProvider
 ) : ChatRepository {
@@ -81,38 +85,47 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeMessages(friendUid: String): Flow<List<ChatMessage>> {
-        val currentUid = firebaseAuth.currentUser?.uid ?: return flowOf(emptyList())
-        val chatId = SocialGamificationCalculator.buildDeterministicChatId(currentUid, friendUid)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeMessages(friendUid: String): Flow<List<ChatMessage>> =
+        preferencesDataStore.activeUid.flatMapLatest { activeUid ->
+            val currentUid = activeUid ?: firebaseAuth.currentUser?.uid
+            if (currentUid.isNullOrBlank()) {
+                return@flatMapLatest flowOf(emptyList())
+            }
+            val chatId = SocialGamificationCalculator.buildDeterministicChatId(currentUid, friendUid)
+            val localMessages = socialCacheDao.observeChatMessages(chatId)
+                .map { entities -> entities.map { it.toDomain(currentUid) } }
 
-        val remoteListener = callbackFlow {
-            val registration = firestore.collection(CHATS_COLLECTION)
-                .document(chatId)
-                .collection(MESSAGES_SUBCOLLECTION)
-                .orderBy("createdAt", Query.Direction.ASCENDING)
-                .limitToLast(CHAT_MESSAGES_LIMIT)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null || snapshot == null) {
-                        trySend(Unit)
-                        return@addSnapshotListener
-                    }
-                    val entities = snapshot.documents.mapNotNull { doc ->
-                        doc.toObject(ChatMessageDto::class.java)
-                            ?.toCacheEntity(fallbackId = doc.id, fallbackChatId = chatId)
-                    }
-                    syncScope.launch {
-                        socialCacheDao.replaceChatMessages(chatId, entities)
-                    }
-                    trySend(Unit)
+            val authenticatedUid = firebaseAuth.currentUser?.uid
+            if (authenticatedUid == null) {
+                localMessages
+            } else {
+                val remoteListener = callbackFlow {
+                    val registration = firestore.collection(CHATS_COLLECTION)
+                        .document(chatId)
+                        .collection(MESSAGES_SUBCOLLECTION)
+                        .orderBy("createdAt", Query.Direction.ASCENDING)
+                        .limitToLast(CHAT_MESSAGES_LIMIT)
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null || snapshot == null) {
+                                trySend(Unit)
+                                return@addSnapshotListener
+                            }
+                            val entities = snapshot.documents.mapNotNull { doc ->
+                                doc.toObject(ChatMessageDto::class.java)
+                                    ?.toCacheEntity(fallbackId = doc.id, fallbackChatId = chatId)
+                            }
+                            syncScope.launch {
+                                socialCacheDao.replaceChatMessages(chatId, entities)
+                            }
+                            trySend(Unit)
+                        }
+                    awaitClose { registration.remove() }
                 }
-            awaitClose { registration.remove() }
+
+                combine(localMessages, remoteListener) { messages, _ -> messages }
+            }
         }
-
-        val localMessages = socialCacheDao.observeChatMessages(chatId)
-            .map { entities -> entities.map { it.toDomain(currentUid) } }
-
-        return combine(localMessages, remoteListener) { messages, _ -> messages }
-    }
 
     override suspend fun sendMessage(friendUid: String, text: String): Result<Unit> =
         withContext(dispatchers.io) {

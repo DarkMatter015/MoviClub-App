@@ -1,18 +1,19 @@
 package com.moviclub.app.navigation
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.navigation.NavType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.designsystem.components.ActiveWorkoutBanner
+import com.moviclub.app.core.hardware.WorkoutSessionManager
 import com.moviclub.app.features.auth.LoginRoute
 import com.moviclub.app.features.auth.OnboardingRoute
 import com.moviclub.app.features.auth.SplashRoute
@@ -24,12 +25,35 @@ import com.moviclub.app.features.profile.profileGraph
 import com.moviclub.app.features.social.CreatePostRoute
 import com.moviclub.app.features.social.socialGraph
 import com.moviclub.app.features.training.trainingGraph
-import com.moviclub.app.features.workout.WorkoutActiveView
-import kotlinx.coroutines.delay
+import com.moviclub.app.features.workout.GymRoutineEditorRoute
+import com.moviclub.app.features.workout.WorkoutActiveRoute
+import com.moviclub.app.features.workout.WorkoutDetailRoute
+import com.moviclub.app.features.workout.WorkoutSummaryRoute
+import com.moviclub.app.features.workout.workoutGraph
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface WorkoutSessionEntryPoint {
+    fun workoutSessionManager(): WorkoutSessionManager
+}
 
 @Composable
 fun MoviClubApp() {
     val navController = rememberNavController()
+    val context = LocalContext.current
+    val sessionManager = remember(context) {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            WorkoutSessionEntryPoint::class.java
+        ).workoutSessionManager()
+    }
+    val activeSession by sessionManager.session.collectAsStateWithLifecycle()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val isOnActiveWorkoutScreen = backStackEntry?.destination?.hasRoute<WorkoutActiveRoute>() == true
 
     val navigateToMainHome: () -> Unit = {
         navController.navigate(BottomNavItem.HOME.route) {
@@ -52,7 +76,28 @@ fun MoviClubApp() {
         }
     }
 
-    MoviClubAppScaffold(navController = navController) { modifier ->
+    MoviClubAppScaffold(
+        navController = navController,
+        activeWorkoutBanner = {
+            val session = activeSession
+            if (session != null && !isOnActiveWorkoutScreen) {
+                ActiveWorkoutBanner(
+                    session = session,
+                    onClick = {
+                        navController.navigate(
+                            WorkoutActiveRoute(
+                                modality = session.modality.name,
+                                routineId = session.routineId
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+    ) { modifier ->
         NavHost(
             navController = navController,
             startDestination = SplashRoute,
@@ -64,7 +109,9 @@ fun MoviClubApp() {
                 onNavigateToOnboarding = navigateToOnboardingClearingStack
             )
             homeGraph(
-                onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
+                onStartWorkout = { modality ->
+                    navController.navigate(WorkoutActiveRoute(modality = modality.name))
+                },
                 onOpenTraining = {
                     navController.navigate(BottomNavItem.TRAINING.route) {
                         popUpTo(BottomNavItem.HOME.route) { saveState = true }
@@ -75,51 +122,46 @@ fun MoviClubApp() {
                 onOpenSyncQueue = { navController.navigate(SyncQueueRoute) },
                 onOpenSocialRankings = { navController.navigate("social?tab=rankings") },
                 onOpenSocialFriends = { navController.navigate("social?tab=friends") },
-                // TODO: navegar para "workout_detail/$workoutId" quando workoutGraph for registrado.
-                onOpenWorkoutDetail = { }
+                onOpenWorkoutDetail = { workoutId ->
+                    navController.navigate(WorkoutDetailRoute(workoutId = workoutId))
+                }
             )
             trainingGraph(
-                onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
-                // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
-                onOpenWorkoutDetail = { },
-                onOpenSensorDiagnostics = { navController.navigate(SensorDiagnosticsRoute) }
+                onStartWorkout = { modality ->
+                    navController.navigate(WorkoutActiveRoute(modality = modality.name))
+                },
+                onOpenWorkoutDetail = { workoutId ->
+                    navController.navigate(WorkoutDetailRoute(workoutId = workoutId))
+                },
+                onOpenSensorDiagnostics = { navController.navigate(SensorDiagnosticsRoute) },
+                onStartRoutineWorkout = { modality, routineId ->
+                    navController.navigate(
+                        WorkoutActiveRoute(
+                            modality = modality.name,
+                            routineId = routineId
+                        )
+                    )
+                },
+                onOpenRoutineEditor = { routineId ->
+                    navController.navigate(GymRoutineEditorRoute(routineId = routineId))
+                }
             )
             socialGraph(navController = navController)
             profileGraph(
                 navController = navController,
-                onNavigateToLogin = navigateToLoginClearingStack
+                onNavigateToLogin = navigateToLoginClearingStack,
+                onOpenWorkoutDetail = { workoutId ->
+                    navController.navigate(WorkoutDetailRoute(workoutId = workoutId))
+                }
             )
-            composable(
-                route = "workout/{modality}",
-                arguments = listOf(navArgument("modality") { type = NavType.StringType })
-            ) { entry ->
-                val modalityName = entry.arguments?.getString("modality")
-                val modality = Modality.entries.firstOrNull { it.name == modalityName }
-                    ?: error("Unknown workout modality: $modalityName")
-                var paused by remember { mutableStateOf(false) }
-                var elapsedSeconds by remember { mutableLongStateOf(0L) }
-                LaunchedEffect(paused) {
-                    while (!paused) {
-                        delay(1_000L)
-                        elapsedSeconds += 1L
+            workoutGraph(
+                navController = navController,
+                onNavigateToCreatePost = { workoutId ->
+                    navController.navigate(CreatePostRoute(workoutId = workoutId)) {
+                        popUpTo<WorkoutSummaryRoute> { inclusive = true }
                     }
                 }
-                WorkoutActiveView(
-                    modality = modality,
-                    isPaused = paused,
-                    onTogglePause = { paused = !paused },
-                    onFinish = {
-                        navController.navigate(
-                            CreatePostRoute(
-                                finishedModality = modality.name,
-                                finishedDurationSec = elapsedSeconds.coerceAtLeast(60L)
-                            )
-                        ) {
-                            popUpTo("workout/{modality}") { inclusive = true }
-                        }
-                    }
-                )
-            }
+            )
         }
     }
 }

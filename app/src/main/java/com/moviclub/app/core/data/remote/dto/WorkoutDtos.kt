@@ -23,5 +23,8 @@ data class WorkoutDto(
     val weeklyBonusAwarded: Int = 0,
     val monthKey: String = "",
     val weekKey: String = "",
+    val caloriesKcal: Int = 0,
+    val totalVolumeKg: Double = 0.0,
+    val gymExercisesJson: String = "",
     val createdAt: Timestamp = Timestamp.now()
 )

@@ -1,6 +1,7 @@
 package com.moviclub.app.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
@@ -25,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 @Composable
 fun MoviClubAppScaffold(
     navController: NavHostController = rememberNavController(),
+    activeWorkoutBanner: @Composable () -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
     val backStackEntry = navController.currentBackStackEntryAsState().value
@@ -74,7 +76,12 @@ fun MoviClubAppScaffold(
             }
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+        ) {
+            activeWorkoutBanner()
             content(Modifier.fillMaxSize())
         }
     }

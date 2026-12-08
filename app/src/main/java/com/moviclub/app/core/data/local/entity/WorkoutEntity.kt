@@ -63,5 +63,9 @@ data class WorkoutEntity(
     @ColumnInfo(name = "last_sync_error")
     val lastSyncError: String?,
     @ColumnInfo(name = "synced_at")
-    val syncedAt: Long?
+    val syncedAt: Long?,
+    @ColumnInfo(name = "calories_kcal")
+    val caloriesKcal: Int = 0,
+    @ColumnInfo(name = "gym_exercises_json")
+    val gymExercisesJson: String = ""
 )

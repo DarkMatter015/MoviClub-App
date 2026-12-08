@@ -1,28 +1,39 @@
 package com.moviclub.app.features.training
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,16 +41,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moviclub.app.core.domain.calculator.LevelCalculator
+import com.moviclub.app.core.domain.model.GymRoutine
 import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.domain.model.RoutineExerciseTemplate
 import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.training.components.EmptyHistoryCard
+import com.moviclub.app.features.training.components.GymRoutineCard
 import com.moviclub.app.features.training.components.ModalityLevelCard
 import com.moviclub.app.features.training.components.TrainingStatsSection
 import com.moviclub.app.features.training.components.WorkoutHistoryItem
 
 private const val CONTENT_TYPE_HISTORY = "history"
+private const val CONTENT_TYPE_ROUTINE = "gym_routine"
 
 @Composable
 fun TrainingView(
@@ -62,8 +77,41 @@ fun TrainingView(
             )
         }
 
+        if (uiState.selectedModality == Modality.GYM) {
+            item(key = "gym_routines_header") {
+                GymRoutinesHeader(
+                    onCreateRoutine = { onAction(TrainingAction.CreateGymRoutine) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+            }
+
+            if (uiState.gymRoutines.isEmpty()) {
+                item(key = "gym_routines_empty") {
+                    EmptyGymRoutinesCard(
+                        onCreateRoutine = { onAction(TrainingAction.CreateGymRoutine) }
+                    )
+                }
+            } else {
+                items(
+                    items = uiState.gymRoutines,
+                    key = { "routine_${it.id}" },
+                    contentType = { CONTENT_TYPE_ROUTINE }
+                ) { routine ->
+                    GymRoutineCard(
+                        routine = routine,
+                        onStartRoutine = { onAction(TrainingAction.StartGymRoutine(routine.id)) },
+                        onEditRoutine = { onAction(TrainingAction.EditGymRoutine(routine.id)) },
+                        onDeleteRoutine = { onAction(TrainingAction.RequestDeleteGymRoutine(routine)) }
+                    )
+                }
+            }
+        }
+
         item(key = "stats") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 SectionTitle("Resumo")
                 TrainingStatsSection(
                     period = uiState.statsPeriod,
@@ -74,7 +122,10 @@ fun TrainingView(
         }
 
         item(key = "history_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 SectionTitle("Histórico")
                 HistoryFilterChips(
                     selected = uiState.historyFilter,
@@ -102,6 +153,34 @@ fun TrainingView(
                 )
             }
         }
+    }
+
+    val pendingDelete = uiState.routineToDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { onAction(TrainingAction.DismissDeleteGymRoutine) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Excluir ficha?") },
+            text = {
+                Text(
+                    "A ficha \"${pendingDelete.name}\" será removida. Seus treinos já realizados permanecem no histórico."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction(TrainingAction.ConfirmDeleteGymRoutine) }) {
+                    Text(
+                        text = "Excluir",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(TrainingAction.DismissDeleteGymRoutine) }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 
@@ -154,13 +233,106 @@ private fun ModalitiesSection(
                     contentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
-                Text("INICIAR ${uiState.selectedModality.displayName.uppercase()}", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "INICIAR TREINO LIVRE",
+                    fontWeight = FontWeight.Bold
+                )
             }
             OutlinedIconButton(
                 onClick = { onAction(TrainingAction.OpenSensorDiagnostics) },
-                modifier = Modifier.size(54.dp)
+                modifier = Modifier.size(54.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Icon(Icons.Outlined.Sensors, contentDescription = "Diagnóstico de sensores")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GymRoutinesHeader(
+    onCreateRoutine: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SectionTitle(
+            text = "Minhas Fichas de Academia",
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(
+            onClick = onCreateRoutine,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "Nova Ficha",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyGymRoutinesCard(
+    onCreateRoutine: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FitnessCenter,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "Monte suas fichas de treino",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Text(
+                text = "Salve seus treinos A, B ou C com exercícios, séries, repetições e cargas para registrar tudo em segundos na academia.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = onCreateRoutine,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Criar primeira ficha", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -205,7 +377,18 @@ private fun TrainingViewPreview() {
         TrainingView(
             uiState = TrainingUiState(
                 modalities = Modality.entries.map { LevelCalculator.progressFor(it, PreviewWorkouts) },
-                selectedModality = Modality.RUNNING,
+                selectedModality = Modality.GYM,
+                gymRoutines = listOf(
+                    GymRoutine(
+                        id = "r1",
+                        uid = "u1",
+                        name = "Treino A — Superiores",
+                        exercises = listOf(
+                            RoutineExerciseTemplate("1", "Supino Reto", "peito", plannedSets = 4),
+                            RoutineExerciseTemplate("2", "Remada Curvada", "costas", plannedSets = 4)
+                        )
+                    )
+                ),
                 stats = TrainingStats(
                     workouts = PreviewWorkouts.size,
                     points = PreviewWorkouts.sumOf { it.points },

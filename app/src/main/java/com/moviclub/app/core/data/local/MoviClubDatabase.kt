@@ -2,6 +2,7 @@ package com.moviclub.app.core.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.moviclub.app.core.data.local.dao.GymRoutineDao
 import com.moviclub.app.core.data.local.dao.SocialCacheDao
 import com.moviclub.app.core.data.local.dao.UserDao
 import com.moviclub.app.core.data.local.dao.WorkoutDao
@@ -10,6 +11,7 @@ import com.moviclub.app.core.data.local.entity.CachedFeedPostEntity
 import com.moviclub.app.core.data.local.entity.CachedFriendEntity
 import com.moviclub.app.core.data.local.entity.CachedGroupEntity
 import com.moviclub.app.core.data.local.entity.CachedRankingEntryEntity
+import com.moviclub.app.core.data.local.entity.GymRoutineEntity
 import com.moviclub.app.core.data.local.entity.ModalityProgressEntity
 import com.moviclub.app.core.data.local.entity.MonthlyHistoryEntity
 import com.moviclub.app.core.data.local.entity.RecordingIntensitySampleEntity
@@ -29,15 +31,17 @@ import com.moviclub.app.core.data.local.entity.WorkoutEntity
         CachedGroupEntity::class,
         CachedRankingEntryEntity::class,
         CachedFeedPostEntity::class,
-        CachedChatMessageEntity::class
+        CachedChatMessageEntity::class,
+        GymRoutineEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MoviClubDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
     abstract fun workoutDao(): WorkoutDao
     abstract fun socialCacheDao(): SocialCacheDao
+    abstract fun gymRoutineDao(): GymRoutineDao
 
     companion object {
         const val DATABASE_NAME = "moviclub.db"
