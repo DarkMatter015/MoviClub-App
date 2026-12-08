@@ -1,7 +1,9 @@
 package com.moviclub.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,9 +19,11 @@ import com.moviclub.app.features.auth.SplashRoute
 import com.moviclub.app.features.auth.authGraph
 import com.moviclub.app.features.home.HomeRoute
 import com.moviclub.app.features.profile.ProfileRoute
-import com.moviclub.app.features.social.SocialView
+import com.moviclub.app.features.social.CreatePostRoute
+import com.moviclub.app.features.social.socialGraph
 import com.moviclub.app.features.training.trainingGraph
 import com.moviclub.app.features.workout.WorkoutActiveView
+import kotlinx.coroutines.delay
 
 @Composable
 fun MoviClubApp() {
@@ -70,7 +74,7 @@ fun MoviClubApp() {
                 // TODO: navegar para "sensor_diagnostics" quando a tela de diagnóstico for registrada.
                 onOpenSensorDiagnostics = { }
             )
-            composable(BottomNavItem.SOCIAL.route) { SocialView() }
+            socialGraph(navController = navController)
             composable(BottomNavItem.PROFILE.route) {
                 ProfileRoute(onNavigateToLogin = navigateToLoginClearingStack)
             }
@@ -82,11 +86,27 @@ fun MoviClubApp() {
                 val modality = Modality.entries.firstOrNull { it.name == modalityName }
                     ?: error("Unknown workout modality: $modalityName")
                 var paused by remember { mutableStateOf(false) }
+                var elapsedSeconds by remember { mutableLongStateOf(0L) }
+                LaunchedEffect(paused) {
+                    while (!paused) {
+                        delay(1_000L)
+                        elapsedSeconds += 1L
+                    }
+                }
                 WorkoutActiveView(
                     modality = modality,
                     isPaused = paused,
                     onTogglePause = { paused = !paused },
-                    onFinish = { navController.popBackStack() }
+                    onFinish = {
+                        navController.navigate(
+                            CreatePostRoute(
+                                finishedModality = modality.name,
+                                finishedDurationSec = elapsedSeconds.coerceAtLeast(60L)
+                            )
+                        ) {
+                            popUpTo("workout/{modality}") { inclusive = true }
+                        }
+                    }
                 )
             }
         }

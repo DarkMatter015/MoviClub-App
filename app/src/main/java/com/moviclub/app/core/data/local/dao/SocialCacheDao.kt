@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.moviclub.app.core.data.local.entity.CachedChatMessageEntity
+import com.moviclub.app.core.data.local.entity.CachedFeedPostEntity
 import com.moviclub.app.core.data.local.entity.CachedFriendEntity
 import com.moviclub.app.core.data.local.entity.CachedGroupEntity
 import com.moviclub.app.core.data.local.entity.CachedRankingEntryEntity
@@ -66,6 +68,52 @@ interface SocialCacheDao {
         clearRankingScope(scopeKey)
         if (entities.isNotEmpty()) {
             upsertRankingEntries(entities)
+        }
+    }
+
+    @Query("SELECT * FROM cached_feed_posts ORDER BY created_at DESC")
+    fun observeFeedPosts(): Flow<List<CachedFeedPostEntity>>
+
+    @Query("SELECT * FROM cached_feed_posts WHERE id = :postId LIMIT 1")
+    suspend fun getFeedPostById(postId: String): CachedFeedPostEntity?
+
+    @Upsert
+    suspend fun upsertFeedPost(entity: CachedFeedPostEntity)
+
+    @Upsert
+    suspend fun upsertFeedPosts(entities: List<CachedFeedPostEntity>)
+
+    @Query("DELETE FROM cached_feed_posts")
+    suspend fun clearFeedPosts()
+
+    @Transaction
+    suspend fun replaceFeedPosts(entities: List<CachedFeedPostEntity>) {
+        clearFeedPosts()
+        if (entities.isNotEmpty()) {
+            upsertFeedPosts(entities)
+        }
+    }
+
+    @Query("SELECT * FROM cached_chat_messages WHERE chat_id = :chatId ORDER BY created_at ASC")
+    fun observeChatMessages(chatId: String): Flow<List<CachedChatMessageEntity>>
+
+    @Query("SELECT * FROM cached_chat_messages WHERE id = :messageId LIMIT 1")
+    suspend fun getChatMessageById(messageId: String): CachedChatMessageEntity?
+
+    @Upsert
+    suspend fun upsertChatMessage(entity: CachedChatMessageEntity)
+
+    @Upsert
+    suspend fun upsertChatMessages(entities: List<CachedChatMessageEntity>)
+
+    @Query("DELETE FROM cached_chat_messages WHERE chat_id = :chatId")
+    suspend fun clearChatMessages(chatId: String)
+
+    @Transaction
+    suspend fun replaceChatMessages(chatId: String, entities: List<CachedChatMessageEntity>) {
+        clearChatMessages(chatId)
+        if (entities.isNotEmpty()) {
+            upsertChatMessages(entities)
         }
     }
 }

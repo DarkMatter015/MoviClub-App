@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import com.moviclub.app.core.data.local.dao.SocialCacheDao
 import com.moviclub.app.core.data.local.dao.UserDao
 import com.moviclub.app.core.data.local.dao.WorkoutDao
+import com.moviclub.app.core.data.local.entity.CachedChatMessageEntity
+import com.moviclub.app.core.data.local.entity.CachedFeedPostEntity
 import com.moviclub.app.core.data.local.entity.CachedFriendEntity
 import com.moviclub.app.core.data.local.entity.CachedGroupEntity
 import com.moviclub.app.core.data.local.entity.CachedRankingEntryEntity
@@ -25,9 +27,11 @@ import com.moviclub.app.core.data.local.entity.WorkoutEntity
         RecordingIntensitySampleEntity::class,
         CachedFriendEntity::class,
         CachedGroupEntity::class,
-        CachedRankingEntryEntity::class
+        CachedRankingEntryEntity::class,
+        CachedFeedPostEntity::class,
+        CachedChatMessageEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MoviClubDatabase : RoomDatabase() {
