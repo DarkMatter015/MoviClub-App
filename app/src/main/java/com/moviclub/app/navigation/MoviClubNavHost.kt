@@ -12,7 +12,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.features.home.HomeView
-import com.moviclub.app.features.profile.ProfileView
+import com.moviclub.app.features.profile.ABOUT_ROUTE
+import com.moviclub.app.features.profile.EDIT_PROFILE_ROUTE
+import com.moviclub.app.features.profile.RESULT_DISPLAY_NAME
+import com.moviclub.app.features.profile.RESULT_USERNAME
+import com.moviclub.app.features.profile.SENSOR_DIAGNOSTICS_ROUTE
+import com.moviclub.app.features.profile.SYNC_QUEUE_ROUTE
+import com.moviclub.app.features.profile.WORKOUT_PREFERENCES_ROUTE
+import com.moviclub.app.features.profile.profileGraph
 import com.moviclub.app.features.social.SocialView
 import com.moviclub.app.features.training.trainingGraph
 import com.moviclub.app.features.workout.WorkoutActiveView
@@ -32,11 +39,26 @@ fun MoviClubApp() {
                 onStartWorkout = { modality -> navController.navigate("workout/${modality.name}") },
                 // TODO: navegar para "workout_detail/$workoutId" quando a tela de detalhe for registrada.
                 onOpenWorkoutDetail = { },
-                // TODO: navegar para "sensor_diagnostics" quando a tela de diagnóstico for registrada.
-                onOpenSensorDiagnostics = { }
+                onOpenSensorDiagnostics = { navController.navigate(SENSOR_DIAGNOSTICS_ROUTE) }
             )
             composable(BottomNavItem.SOCIAL.route) { SocialView() }
-            composable(BottomNavItem.PROFILE.route) { ProfileView() }
+            profileGraph(
+                onOpenEditProfile = { navController.navigate(EDIT_PROFILE_ROUTE) },
+                onOpenWorkoutPreferences = { navController.navigate(WORKOUT_PREFERENCES_ROUTE) },
+                onOpenSensorDiagnostics = { navController.navigate(SENSOR_DIAGNOSTICS_ROUTE) },
+                onOpenSyncQueue = { navController.navigate(SYNC_QUEUE_ROUTE) },
+                onOpenAbout = { navController.navigate(ABOUT_ROUTE) },
+                onNavigateBack = { navController.popBackStack() },
+                onProfileSaved = { displayName, username ->
+                    navController.previousBackStackEntry?.savedStateHandle?.apply {
+                        set(RESULT_DISPLAY_NAME, displayName)
+                        set(RESULT_USERNAME, username)
+                    }
+                    navController.popBackStack()
+                },
+                // TODO: redirecionar para "login" limpando a pilha após desconectar do Firebase Auth.
+                onLoggedOut = { }
+            )
             composable(
                 route = "workout/{modality}",
                 arguments = listOf(navArgument("modality") { type = NavType.StringType })
