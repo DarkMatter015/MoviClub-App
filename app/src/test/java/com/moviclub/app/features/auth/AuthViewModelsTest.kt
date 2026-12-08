@@ -1,15 +1,19 @@
 package com.moviclub.app.features.auth
 
 import com.moviclub.app.core.data.repository.AuthRepository
+import com.moviclub.app.core.data.repository.UserRepository
 import com.moviclub.app.core.data.repository.UsernameAlreadyTakenException
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.AuthSessionResult
 import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
+import com.moviclub.app.core.domain.model.SensorSensitivity
+import com.moviclub.app.core.domain.model.UserPreferences
 import com.moviclub.app.core.domain.model.UserProfile
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.sync.NetworkMonitor
+import com.moviclub.app.core.sync.NotificationScheduler
 import com.moviclub.app.features.auth.login.LoginAction
 import com.moviclub.app.features.auth.login.LoginEffect
 import com.moviclub.app.features.auth.login.LoginViewModel
@@ -227,11 +231,18 @@ class AuthViewModelsTest {
 
     @Test
     fun profileSignOutWarnsAboutPendingWorkoutsAndNavigatesToLoginOnConfirm() = runTest(testDispatcher) {
-        val fakeRepo = FakeAuthRepository(
-            currentProfile = sampleUserProfile(username = "lucas_run"),
+        val profile = sampleUserProfile(username = "lucas_run")
+        val fakeAuthRepo = FakeAuthRepository(
+            currentProfile = profile,
             pendingSyncCount = 2
         )
-        val viewModel = ProfileViewModel(fakeRepo)
+        val fakeUserRepo = FakeUserRepository(currentProfile = profile)
+        val viewModel = ProfileViewModel(
+            authRepository = fakeAuthRepo,
+            userRepository = fakeUserRepo,
+            networkMonitor = FakeNetworkMonitor(online = true),
+            notificationScheduler = FakeNotificationScheduler()
+        )
         val collectJob = launch { viewModel.uiState.collect {} }
 
         viewModel.onAction(ProfileAction.SignOutClicked)
@@ -243,7 +254,7 @@ class AuthViewModelsTest {
         viewModel.onAction(ProfileAction.ConfirmSignOut)
         advanceUntilIdle()
 
-        assertTrue(fakeRepo.signOutCalled)
+        assertTrue(fakeAuthRepo.signOutCalled)
         assertEquals(ProfileEffect.NavigateToLogin, viewModel.effects.first())
         collectJob.cancel()
     }
@@ -275,6 +286,23 @@ class AuthViewModelsTest {
         private val onlineState = MutableStateFlow(online)
         override val isOnline: Flow<Boolean> = onlineState
         override fun isCurrentlyOnline(): Boolean = onlineState.value
+    }
+
+    private class FakeNotificationScheduler : NotificationScheduler {
+        override fun syncDailyReminderSchedule(
+            streakReminderEnabled: Boolean,
+            rankingAlertsEnabled: Boolean,
+            reminderHour: Int,
+            reminderMinute: Int,
+            replaceExisting: Boolean
+        ) {}
+        override fun scheduleNextDayReminder(
+            streakReminderEnabled: Boolean,
+            rankingAlertsEnabled: Boolean,
+            reminderHour: Int,
+            reminderMinute: Int
+        ) {}
+        override fun cancelAllReminders() {}
     }
 
     private class FakeAuthRepository(
@@ -328,5 +356,27 @@ class AuthViewModelsTest {
         override suspend fun signOut() {
             signOutCalled = true
         }
+    }
+
+    private class FakeUserRepository(
+        currentProfile: UserProfile? = null
+    ) : UserRepository {
+        private val profileFlow = MutableStateFlow(currentProfile)
+        private val prefsFlow = MutableStateFlow(UserPreferences())
+
+        override fun observeCurrentUserProfile(): Flow<UserProfile?> = profileFlow
+        override fun observeUserPreferences(): Flow<UserPreferences> = prefsFlow
+        override suspend fun updateDisplayName(displayName: String): Result<UserProfile> =
+            Result.failure(IllegalStateException("Not configured"))
+        override suspend fun updateWeeklyGoal(goalType: WeeklyGoalType, target: Int): Result<UserProfile> =
+            Result.failure(IllegalStateException("Not configured"))
+        override suspend fun updateGlobalRankingVisibility(isPublic: Boolean): Result<Boolean> = Result.success(isPublic)
+        override suspend fun recalculateProfileScore(): Result<Int> = Result.success(0)
+        override suspend fun setSensorSensitivity(sensitivity: SensorSensitivity) {}
+        override suspend fun setKeepScreenOn(enabled: Boolean) {}
+        override suspend fun setWorkoutFeedbackHaptics(enabled: Boolean) {}
+        override suspend fun setNotifyStreakReminder(enabled: Boolean) {}
+        override suspend fun setStreakReminderTime(hour: Int, minute: Int) {}
+        override suspend fun setNotifyRankingAlerts(enabled: Boolean) {}
     }
 }

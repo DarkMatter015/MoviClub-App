@@ -229,12 +229,14 @@ class SocialViewModelTest {
         override fun observeCompletedWorkouts(uid: String, modality: String?): Flow<List<WorkoutEntity>> = flowOf(emptyList())
         override fun observeWorkoutsByWeek(uid: String, weekKey: String): Flow<List<WorkoutEntity>> = flowOf(emptyList())
         override fun observeWorkoutsSince(uid: String, fromEpochMillis: Long): Flow<List<WorkoutEntity>> = flowOf(emptyList())
+        override suspend fun getCompletedWorkoutsSince(uid: String, fromEpochMillis: Long): List<WorkoutEntity> = emptyList()
         override fun observeWorkoutById(id: String): Flow<WorkoutEntity?> = flowOf(null)
         override suspend fun getWorkoutById(id: String): WorkoutEntity? = null
         override fun observePendingSyncCount(): Flow<Int> = flowOf(0)
         override suspend fun getPendingSyncCount(): Int = 0
         override fun observePendingAndFailedWorkouts(): Flow<List<WorkoutEntity>> = flowOf(emptyList())
         override suspend fun getPendingSyncWorkouts(): List<WorkoutEntity> = emptyList()
+        override suspend fun resetFailedWorkoutsToPending() {}
         override suspend fun getActiveOrInterruptedWorkout(uid: String): WorkoutEntity? = null
         override suspend fun upsertWorkout(entity: WorkoutEntity) {}
         override suspend fun upsertWorkouts(entities: List<WorkoutEntity>) {}

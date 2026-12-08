@@ -38,6 +38,13 @@ interface WorkoutDao {
     )
     fun observeWorkoutsSince(uid: String, fromEpochMillis: Long): Flow<List<WorkoutEntity>>
 
+    @Query(
+        "SELECT * FROM workouts " +
+            "WHERE uid = :uid AND status = 'COMPLETED' AND started_at >= :fromEpochMillis " +
+            "ORDER BY started_at DESC"
+    )
+    suspend fun getCompletedWorkoutsSince(uid: String, fromEpochMillis: Long): List<WorkoutEntity>
+
     @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
     fun observeWorkoutById(id: String): Flow<WorkoutEntity?>
 
@@ -69,6 +76,12 @@ interface WorkoutDao {
             "ORDER BY started_at ASC"
     )
     suspend fun getPendingSyncWorkouts(): List<WorkoutEntity>
+
+    @Query(
+        "UPDATE workouts SET sync_status = 'PENDING', last_sync_error = NULL " +
+            "WHERE status = 'COMPLETED' AND sync_status = 'FAILED'"
+    )
+    suspend fun resetFailedWorkoutsToPending()
 
     @Query(
         "SELECT * FROM workouts " +

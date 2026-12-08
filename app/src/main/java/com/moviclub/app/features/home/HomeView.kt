@@ -3,6 +3,7 @@ package com.moviclub.app.features.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ fun HomeView(
     uiState: HomeUiState,
     onStartWorkout: (Modality) -> Unit,
     onOpenTraining: () -> Unit,
+    onOpenSyncQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -76,6 +79,8 @@ fun HomeView(
                     Text(
                         text = "${uiState.pendingSyncCount} pendente(s)",
                         modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenSyncQueue)
                             .background(MoviClubTheme.colors.warning.copy(alpha = 0.14f), CircleShape)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         color = MoviClubTheme.colors.warning,

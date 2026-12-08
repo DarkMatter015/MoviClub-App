@@ -11,6 +11,7 @@ import com.moviclub.app.core.domain.model.Modality
 fun HomeRoute(
     onStartWorkout: (Modality) -> Unit,
     onOpenTraining: () -> Unit,
+    onOpenSyncQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -20,6 +21,7 @@ fun HomeRoute(
         uiState = uiState,
         onStartWorkout = onStartWorkout,
         onOpenTraining = onOpenTraining,
+        onOpenSyncQueue = onOpenSyncQueue,
         modifier = modifier
     )
 }

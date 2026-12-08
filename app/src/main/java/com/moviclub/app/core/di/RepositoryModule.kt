@@ -8,8 +8,14 @@ import com.moviclub.app.core.data.repository.FeedRepository
 import com.moviclub.app.core.data.repository.FeedRepositoryImpl
 import com.moviclub.app.core.data.repository.SocialRepository
 import com.moviclub.app.core.data.repository.SocialRepositoryImpl
+import com.moviclub.app.core.data.repository.UserRepository
+import com.moviclub.app.core.data.repository.UserRepositoryImpl
 import com.moviclub.app.core.sync.ConnectivityNetworkMonitor
 import com.moviclub.app.core.sync.NetworkMonitor
+import com.moviclub.app.core.sync.NotificationScheduler
+import com.moviclub.app.core.sync.SyncScheduler
+import com.moviclub.app.core.sync.WorkManagerNotificationScheduler
+import com.moviclub.app.core.sync.WorkManagerSyncScheduler
 import com.moviclub.app.core.util.DefaultDispatcherProvider
 import com.moviclub.app.core.util.DispatcherProvider
 import dagger.Binds
@@ -27,6 +33,12 @@ abstract class RepositoryModule {
     abstract fun bindAuthRepository(
         impl: AuthRepositoryImpl
     ): AuthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserRepository(
+        impl: UserRepositoryImpl
+    ): UserRepository
 
     @Binds
     @Singleton
@@ -51,6 +63,18 @@ abstract class RepositoryModule {
     abstract fun bindNetworkMonitor(
         impl: ConnectivityNetworkMonitor
     ): NetworkMonitor
+
+    @Binds
+    @Singleton
+    abstract fun bindSyncScheduler(
+        impl: WorkManagerSyncScheduler
+    ): SyncScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationScheduler(
+        impl: WorkManagerNotificationScheduler
+    ): NotificationScheduler
 
     @Binds
     @Singleton
