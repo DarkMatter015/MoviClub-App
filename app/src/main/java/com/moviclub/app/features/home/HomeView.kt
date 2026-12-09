@@ -24,6 +24,7 @@ import com.moviclub.app.features.home.components.RankingStatusCard
 import com.moviclub.app.features.home.components.SectionHeading
 import com.moviclub.app.features.home.components.StartWorkoutHeroCard
 import com.moviclub.app.features.home.components.WeeklyProgressCard
+import com.moviclub.app.features.home.components.buildHomeHeroCopy
 
 @Composable
 fun HomeView(
@@ -48,6 +49,7 @@ fun HomeView(
 
         item(key = "hero_start_workout") {
             val heroColors = MoviClubTheme.colors
+            val (heroHeadline, heroSubtitle) = buildHomeHeroCopy(uiState)
             MaterialTheme(
                 colorScheme = MaterialTheme.colorScheme.copy(
                     primary = heroColors.heroSurface,
@@ -55,6 +57,8 @@ fun HomeView(
                 )
             ) {
                 StartWorkoutHeroCard(
+                    headline = heroHeadline,
+                    subtitle = heroSubtitle,
                     onStartWorkoutClick = { onAction(HomeAction.OpenTraining) },
                     onQuickSelectModality = { modality -> onAction(HomeAction.QuickStartWorkout(modality)) },
                     modifier = Modifier.border(

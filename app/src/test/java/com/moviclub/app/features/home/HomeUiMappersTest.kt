@@ -1,7 +1,9 @@
 package com.moviclub.app.features.home
 
 import com.moviclub.app.core.domain.model.Modality
+import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.domain.model.Workout
+import com.moviclub.app.features.home.components.buildHomeHeroCopy
 import com.moviclub.app.features.home.components.buildWeekTimeline
 import com.moviclub.app.features.home.components.formatFirstName
 import com.moviclub.app.features.home.components.formatFriendsTodaySummary
@@ -85,5 +87,32 @@ class HomeUiMappersTest {
         assertEquals(0.5f, HomeUiState(weeklyCurrentProgress = 2, weeklyGoalTarget = 4).weeklyProgressFraction)
         assertEquals(1f, HomeUiState(weeklyCurrentProgress = 6, weeklyGoalTarget = 4).weeklyProgressFraction)
         assertEquals(0f, HomeUiState(weeklyCurrentProgress = 2, weeklyGoalTarget = 0).weeklyProgressFraction)
+    }
+
+    @Test
+    fun buildHomeHeroCopy_adaptsToUserProgressState() {
+        val streakState = HomeUiState(
+            effectiveStreak = 5,
+            trainedToday = false,
+            weeklyGoalType = WeeklyGoalType.WORKOUTS_COUNT,
+            weeklyCurrentProgress = 1,
+            weeklyGoalTarget = 4,
+            ranking = RankingSnapshotUi(position = 3, pointsToNextPosition = 40)
+        )
+        val (streakTitle, streakSub) = buildHomeHeroCopy(streakState)
+        assertTrue(streakTitle.contains("5D"))
+        assertTrue(streakSub.contains("40 pts para #2"))
+
+        val trainedGoalDone = HomeUiState(
+            trainedToday = true,
+            pointsToday = 120,
+            activeMinutesToday = 45,
+            weeklyCurrentProgress = 4,
+            weeklyGoalTarget = 4
+        )
+        val (doneTitle, doneSub) = buildHomeHeroCopy(trainedGoalDone)
+        assertEquals("META SEMANAL CONCLUÍDA", doneTitle)
+        assertTrue(doneSub.contains("+120 pts hoje"))
+        assertTrue(doneSub.contains("45 min ativos"))
     }
 }

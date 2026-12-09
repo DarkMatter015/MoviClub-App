@@ -1,12 +1,9 @@
 package com.moviclub.app.core.designsystem.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,10 +23,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -66,19 +69,40 @@ fun WhatsAppReactionPopup(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        val visibleState = remember { MutableTransitionState(false) }.apply {
-            targetState = true
+        var appeared by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            appeared = true
         }
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = scaleIn(
-                initialScale = 0.82f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + fadeIn(),
-            exit = fadeOut()
+        val scale by animateFloatAsState(
+            targetValue = if (appeared) 1f else 0.86f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "reaction_popup_scale"
+        )
+        val alpha by animateFloatAsState(
+            targetValue = if (appeared) 1f else 0f,
+            animationSpec = tween(durationMillis = 120),
+            label = "reaction_popup_alpha"
+        )
+        val pivotX = when (alignment) {
+            Alignment.TopStart, Alignment.CenterStart, Alignment.BottomStart -> 0.15f
+            Alignment.TopEnd, Alignment.CenterEnd, Alignment.BottomEnd -> 0.85f
+            else -> 0.5f
+        }
+
+        // Outer padding reserves room inside the Popup window so rounded shadows never clip at corners
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                    transformOrigin = TransformOrigin(pivotX, 1f)
+                    clip = false
+                }
         ) {
             WhatsAppReactionBarContent(
                 options = options,

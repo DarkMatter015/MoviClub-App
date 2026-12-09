@@ -1,6 +1,7 @@
 package com.moviclub.app.features.workout.active
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,14 +96,6 @@ fun WorkoutActiveView(
                 gpsStatus = uiState.gpsStatus,
                 onMinimize = { onAction(WorkoutActiveAction.Minimize) }
             )
-        },
-        bottomBar = {
-            ActiveWorkoutBottomBar(
-                isPaused = uiState.isPaused,
-                isFinishing = uiState.isFinishing,
-                onTogglePause = { onAction(WorkoutActiveAction.TogglePause) },
-                onFinish = { onAction(WorkoutActiveAction.RequestFinish) }
-            )
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -120,6 +115,14 @@ fun WorkoutActiveView(
                     )
                 }
             }
+
+            ActiveWorkoutBottomBar(
+                isPaused = uiState.isPaused,
+                isFinishing = uiState.isFinishing,
+                onTogglePause = { onAction(WorkoutActiveAction.TogglePause) },
+                onFinish = { onAction(WorkoutActiveAction.RequestFinish) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 
@@ -424,7 +427,7 @@ private fun OutdoorWorkoutContent(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(104.dp))
     }
 }
 
@@ -436,7 +439,7 @@ private fun GymWorkoutContent(
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "gym_top_telemetry") {
@@ -681,15 +684,22 @@ private fun ActiveWorkoutBottomBar(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val fadeBrush = Brush.verticalGradient(
+        0.0f to Color.Transparent,
+        0.34f to backgroundColor.copy(alpha = 0.88f),
+        0.68f to backgroundColor.copy(alpha = 0.98f),
+        1.0f to backgroundColor
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(fadeBrush)
+            .padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -723,10 +733,10 @@ private fun ActiveWorkoutBottomBar(
                     enabled = !isFinishing,
                     modifier = Modifier.weight(1f).height(56.dp),
                     shape = CircleShape,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
                     Icon(

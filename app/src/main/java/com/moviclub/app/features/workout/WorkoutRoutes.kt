@@ -3,6 +3,7 @@ package com.moviclub.app.features.workout
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,14 +144,10 @@ private fun WorkoutActiveScreenRoute(
     }
 
     LaunchedEffect(modality, routineId) {
-        if (modality.usesLocation) {
-            val missing = requiredOutdoorPermissions().filterNot { context.hasPermission(it) }
-            if (missing.isNotEmpty() && !requestedPermissions) {
-                requestedPermissions = true
-                permissionLauncher.launch(missing.toTypedArray())
-            } else {
-                startOrRefreshSession()
-            }
+        val missing = requiredPermissionsFor(modality).filterNot { context.hasPermission(it) }
+        if (missing.isNotEmpty() && !requestedPermissions) {
+            requestedPermissions = true
+            permissionLauncher.launch(missing.toTypedArray())
         } else {
             startOrRefreshSession()
         }
@@ -285,11 +282,16 @@ private fun WorkoutDetailScreenRoute(
     )
 }
 
-private fun requiredOutdoorPermissions(): List<String> = listOf(
-    Manifest.permission.ACCESS_FINE_LOCATION,
-    Manifest.permission.ACCESS_COARSE_LOCATION,
-    Manifest.permission.ACTIVITY_RECOGNITION
-)
+private fun requiredPermissionsFor(modality: Modality): List<String> = buildList {
+    if (modality.usesLocation) {
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        add(Manifest.permission.ACTIVITY_RECOGNITION)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
 
 private fun Context.hasLocationPermission(): Boolean =
     hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||

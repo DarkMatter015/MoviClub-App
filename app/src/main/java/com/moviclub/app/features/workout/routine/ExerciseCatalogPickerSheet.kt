@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -305,6 +307,7 @@ private fun CatalogFilterChip(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseCatalogRow(
     exercise: CatalogExercise,
@@ -346,9 +349,9 @@ private fun ExerciseCatalogRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TagPill(text = exercise.primaryMuscleDisplay)
                     exercise.equipmentDisplay?.let { TagPill(text = it) }
@@ -371,7 +374,9 @@ private fun ExerciseCatalogRow(
                                 Text(
                                     text = "Na ficha",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MoviClubTheme.colors.success
+                                    color = MoviClubTheme.colors.success,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -431,6 +436,7 @@ private fun TagPill(text: String) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }

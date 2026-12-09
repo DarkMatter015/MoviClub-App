@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -43,6 +45,8 @@ class WorkoutTrackingService : Service() {
     private var orphanTimeoutJob: Job? = null
     private var isForegroundStarted = false
     private var hasObservedActiveSession = false
+    private var lastNotifiedStateKey: String? = null
+    private var lastNotifyWallClockMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -136,10 +140,26 @@ class WorkoutTrackingService : Service() {
     private fun updateNotification(session: ActiveWorkoutSession) {
         if (!isForegroundStarted) {
             ensureForegroundStarted(session)
+            lastNotifiedStateKey = buildNotificationStateKey(session)
+            lastNotifyWallClockMs = System.currentTimeMillis()
             return
         }
+        val stateKey = buildNotificationStateKey(session)
+        val now = System.currentTimeMillis()
+        if (stateKey == lastNotifiedStateKey &&
+            (now - lastNotifyWallClockMs) < CHRONO_RESYNC_INTERVAL_MS
+        ) {
+            return
+        }
+        lastNotifiedStateKey = stateKey
+        lastNotifyWallClockMs = now
         val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(NOTIFICATION_ID, buildNotification(session))
+    }
+
+    private fun buildNotificationStateKey(session: ActiveWorkoutSession): String {
+        val distanceBucket = (session.distanceMeters / 50.0).toInt()
+        return "${session.modality.name}:${session.isPaused}:${session.completedSetsCount}:${session.estimatedPoints}:$distanceBucket"
     }
 
     private fun stopTrackingService() {
@@ -166,6 +186,9 @@ class WorkoutTrackingService : Service() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && hasActivityPermission) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && type == 0) {
+            type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
         return type
     }
@@ -198,13 +221,16 @@ class WorkoutTrackingService : Service() {
         }
 
         val body = if (session == null) {
-            "Iniciando monitoramento dos sensores do MoviClub."
+            "Iniciando monitoramento do MoviClub."
         } else {
             val formattedTime = formatElapsedTimer(session.activeDurationSec)
-            val secondaryMetric = if (session.modality.usesLocation) {
-                String.format(Locale.US, "%.2f km", session.distanceMeters / 1000.0)
-            } else {
-                "${session.completedSetsCount} séries"
+            val secondaryMetric = when (session.modality) {
+                Modality.GYM -> "${session.completedSetsCount} séries"
+                Modality.WALKING, Modality.RUNNING -> String.format(
+                    Locale.US,
+                    "%.2f km",
+                    session.distanceMeters / 1000.0
+                )
             }
             "$formattedTime • $secondaryMetric • +${session.estimatedPoints} pts"
         }
@@ -216,16 +242,66 @@ class WorkoutTrackingService : Service() {
             android.R.drawable.ic_media_pause
         }
 
+        val accentColor = ContextCompat.getColor(this, R.color.competition_orange)
+        val useLiveChronometer = session != null && !session.isPaused
+        val whenMillis = if (session != null) {
+            System.currentTimeMillis() - (session.activeDurationSec * 1_000L)
+        } else {
+            System.currentTimeMillis()
+        }
+        val shortChipText = when {
+            session == null -> "TREINO"
+            session.isPaused -> "PAUSA"
+            else -> formatElapsedTimer(session.activeDurationSec)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            val pauseAction = Notification.Action.Builder(
+                Icon.createWithResource(this, actionIcon),
+                actionLabel,
+                togglePausePendingIntent
+            ).build()
+
+            return Notification.Builder(this, CHANNEL_WORKOUT_TRACKING)
+                .setSmallIcon(R.drawable.ic_moviclub_logo)
+                .setColor(accentColor)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(contentPendingIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(shortChipText)
+                .setUsesChronometer(useLiveChronometer)
+                .setShowWhen(session != null)
+                .setWhen(whenMillis)
+                .setCategory(Notification.CATEGORY_WORKOUT)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                .addAction(pauseAction)
+                .build()
+        }
+
+        val extras = Bundle().apply {
+            putBoolean("android.requestPromotedOngoing", true)
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_WORKOUT_TRACKING)
             .setSmallIcon(R.drawable.ic_moviclub_logo)
+            .setColor(accentColor)
             .setContentTitle(title)
             .setContentText(body)
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setUsesChronometer(useLiveChronometer)
+            .setShowWhen(session != null)
+            .setWhen(whenMillis)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addExtras(extras)
             .addAction(actionIcon, actionLabel, togglePausePendingIntent)
             .build()
     }
@@ -234,11 +310,14 @@ class WorkoutTrackingService : Service() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_WORKOUT_TRACKING,
-            "Monitoramento de treino",
-            NotificationManager.IMPORTANCE_LOW
+            "Treino ao vivo",
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Exibe cronômetro, progresso e controles de pausa durante o treino ativo."
+            description = "Exibe cronômetro ao vivo, progresso e controles de pausa durante o treino ativo."
+            setSound(null, null)
+            enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
     }
@@ -260,11 +339,12 @@ class WorkoutTrackingService : Service() {
         const val ACTION_TOGGLE_PAUSE = "com.moviclub.app.action.WORKOUT_TOGGLE_PAUSE"
         const val ACTION_STOP = "com.moviclub.app.action.WORKOUT_STOP"
 
-        private const val CHANNEL_WORKOUT_TRACKING = "moviclub_workout_tracking"
+        private const val CHANNEL_WORKOUT_TRACKING = "moviclub_workout_live_v2"
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_CODE_OPEN_APP = 101
         private const val REQUEST_CODE_TOGGLE_PAUSE = 102
         private const val ORPHAN_START_TIMEOUT_MS = 5_000L
+        private const val CHRONO_RESYNC_INTERVAL_MS = 15_000L
 
         fun startIntent(context: Context): Intent =
             Intent(context, WorkoutTrackingService::class.java).apply {
