@@ -10,9 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -267,54 +265,8 @@ class WorkoutTrackingService : Service() {
             else -> formattedTime.take(7)
         }
 
-        val (progressMax, progressCurrent, isIndeterminate) = computeLiveProgress(session)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            val pauseAction = Notification.Action.Builder(
-                Icon.createWithResource(this, actionIcon),
-                actionLabel,
-                togglePausePendingIntent
-            ).build()
-            val openAction = Notification.Action.Builder(
-                Icon.createWithResource(this, android.R.drawable.ic_menu_view),
-                "Abrir",
-                contentPendingIntent
-            ).build()
-
-            val progressStyle = Notification.ProgressStyle()
-                .addProgressSegment(
-                    Notification.ProgressStyle.Segment(progressMax).setColor(accentColor)
-                )
-                .setProgressIndeterminate(isIndeterminate)
-            if (!isIndeterminate) {
-                progressStyle.setProgress(progressCurrent)
-            }
-
-            return Notification.Builder(this, CHANNEL_WORKOUT_TRACKING)
-                .setSmallIcon(R.drawable.ic_moviclub_logo)
-                .setColor(accentColor)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(progressStyle)
-                .setContentIntent(contentPendingIntent)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setShowWhen(false)
-                .setUsesChronometer(false)
-                .setRequestPromotedOngoing(true)
-                .setShortCriticalText(shortChipText)
-                .setCategory(Notification.CATEGORY_WORKOUT)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-                .addAction(pauseAction)
-                .addAction(openAction)
-                .build()
-        }
-
-        val extras = Bundle().apply {
-            putBoolean("android.requestPromotedOngoing", true)
-        }
-
+        // Android 16 Live Update (standard style): ongoing + requestPromotedOngoing + title,
+        // no custom RemoteViews, not colorized, not a group summary.
         return NotificationCompat.Builder(this, CHANNEL_WORKOUT_TRACKING)
             .setSmallIcon(R.drawable.ic_moviclub_logo)
             .setColor(accentColor)
@@ -323,34 +275,17 @@ class WorkoutTrackingService : Service() {
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setShowWhen(false)
             .setUsesChronometer(false)
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(shortChipText)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .addExtras(extras)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(actionIcon, actionLabel, togglePausePendingIntent)
             .addAction(android.R.drawable.ic_menu_view, "Abrir", contentPendingIntent)
             .build()
-    }
-
-    private fun computeLiveProgress(session: ActiveWorkoutSession?): Triple<Int, Int, Boolean> {
-        if (session == null) return Triple(100, 0, true)
-        if (session.modality == Modality.GYM) {
-            val totalSets = session.gymExercises.sumOf { it.sets.size }
-            if (totalSets > 0) {
-                return Triple(totalSets, session.completedSetsCount.coerceIn(0, totalSets), false)
-            }
-        }
-        val activeSecondsInHour = (session.activeDurationSec % 3600L).toInt()
-        val hasProgress = session.activeDurationSec > 0L
-        return if (hasProgress) {
-            Triple(3600, activeSecondsInHour.coerceAtLeast(1), false)
-        } else {
-            Triple(100, 0, true)
-        }
     }
 
     private fun ellipsizeLabel(raw: String, maxChars: Int): String {
@@ -369,7 +304,7 @@ class WorkoutTrackingService : Service() {
             "Treino ao vivo",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Exibe cronômetro em tempo real, progresso e controles de pausa durante o treino ativo."
+            description = "Exibe cronômetro em tempo real e controles de pausa durante o treino ativo."
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
