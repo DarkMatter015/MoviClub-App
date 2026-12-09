@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
@@ -68,10 +66,7 @@ fun ProfileView(
     uiState: ProfileUiState,
     snackbarHostState: SnackbarHostState,
     onAction: (ProfileAction) -> Unit,
-    modifier: Modifier = Modifier,
-    showLiveUpdatesOption: Boolean = false,
-    isLiveUpdatesEnabled: Boolean = false,
-    onOpenLiveUpdatesSettings: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     if (uiState.showSignOutDialog) {
         SignOutConfirmationDialog(
@@ -122,12 +117,6 @@ fun ProfileView(
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                val syncSubtitle = if (uiState.pendingSyncCount == 0) {
-                    "Tudo sincronizado"
-                } else {
-                    "${uiState.pendingSyncCount} treino(s) na fila"
-                }
-
                 ProfileOption(
                     title = "Metas e preferências",
                     subtitle = "Meta semanal, vibração e tela ativa",
@@ -139,22 +128,6 @@ fun ProfileView(
                     subtitle = "Acelerômetro, passos e GPS ao vivo",
                     leadingIcon = Icons.Outlined.Sensors,
                     onClick = { onAction(ProfileAction.SensorDiagnosticsClicked) }
-                )
-                ProfileOption(
-                    title = "Sincronização offline",
-                    subtitle = syncSubtitle,
-                    leadingIcon = if (uiState.pendingSyncCount == 0) {
-                        Icons.Outlined.CloudDone
-                    } else {
-                        Icons.Outlined.CloudUpload
-                    },
-                    badgeText = if (uiState.pendingSyncCount > 0) {
-                        "${uiState.pendingSyncCount}"
-                    } else {
-                        null
-                    },
-                    isWarningBadge = uiState.pendingSyncCount > 0,
-                    onClick = { onAction(ProfileAction.SyncQueueClicked) }
                 )
             }
 
@@ -235,23 +208,6 @@ fun ProfileView(
                                 onAction(ProfileAction.ToggleSocialAlerts(enabled))
                             }
                         )
-
-                        if (showLiveUpdatesOption) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outline
-                            )
-                            ProfileOption(
-                                title = "Notificações ao vivo (Now Bar)",
-                                subtitle = if (isLiveUpdatesEnabled) {
-                                    "Ativo na barra de status e tela de bloqueio"
-                                } else {
-                                    "Toque para permitir cronômetro na Now Bar"
-                                },
-                                leadingIcon = Icons.Outlined.NotificationsActive,
-                                onClick = onOpenLiveUpdatesSettings
-                            )
-                        }
                     }
                 }
 

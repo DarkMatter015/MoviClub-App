@@ -8,6 +8,14 @@ import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.domain.model.Workout
 import java.time.LocalDate
 
+enum class HomeSyncDisplayStatus {
+    SYNCED,
+    SYNCING,
+    OFFLINE,
+    PENDING,
+    ERROR
+}
+
 @Immutable
 data class WeekDayStatus(
     val shortLabel: String,
@@ -46,7 +54,13 @@ data class HomeUiState(
     val friendsTrainedToday: List<ActiveFriendSummary> = emptyList(),
     val lastWorkout: Workout? = null,
     val isOffline: Boolean = false,
-    val cachedAtTimeLabel: String? = null
+    val cachedAtTimeLabel: String? = null,
+    val syncStatus: HomeSyncDisplayStatus = HomeSyncDisplayStatus.SYNCED,
+    val failedSyncCount: Int = 0,
+    val isSyncing: Boolean = false,
+    val syncErrorMessage: String? = null,
+    val lastWorkoutSyncLabel: String? = null,
+    val showSyncStatusModal: Boolean = false
 ) {
     val weeklyProgressFraction: Float
         get() = if (weeklyGoalTarget <= 0) {
@@ -73,7 +87,9 @@ fun defaultWeekDays(
 }
 
 sealed interface HomeAction {
-    data object OpenSyncQueue : HomeAction
+    data object OpenSyncStatusModal : HomeAction
+    data object DismissSyncStatusModal : HomeAction
+    data object RetrySyncClicked : HomeAction
     data object OpenTraining : HomeAction
     data class QuickStartWorkout(val modality: Modality) : HomeAction
     data object OpenRanking : HomeAction
@@ -82,7 +98,6 @@ sealed interface HomeAction {
 }
 
 sealed interface HomeEffect {
-    data object NavigateToSyncQueue : HomeEffect
     data object NavigateToTraining : HomeEffect
     data class StartWorkout(val modality: Modality) : HomeEffect
     data object NavigateToSocialRankings : HomeEffect

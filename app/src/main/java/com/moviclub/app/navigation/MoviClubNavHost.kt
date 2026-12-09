@@ -36,7 +36,6 @@ import com.moviclub.app.features.auth.SplashRoute
 import com.moviclub.app.features.auth.authGraph
 import com.moviclub.app.features.home.homeGraph
 import com.moviclub.app.features.profile.SensorDiagnosticsRoute
-import com.moviclub.app.features.profile.SyncQueueRoute
 import com.moviclub.app.features.profile.profileGraph
 import com.moviclub.app.features.social.CreateGroupRoute
 import com.moviclub.app.features.social.CreatePostRoute
@@ -190,7 +189,6 @@ fun MoviClubApp(
                         restoreState = true
                     }
                 },
-                onOpenSyncQueue = { navController.navigate(SyncQueueRoute) },
                 onOpenSocialRankings = { navController.navigate("social?tab=rankings") },
                 onOpenSocialFriends = { navController.navigate("social?tab=friends") },
                 onOpenWorkoutDetail = { workoutId ->
@@ -220,10 +218,7 @@ fun MoviClubApp(
             socialGraph(navController = navController)
             profileGraph(
                 navController = navController,
-                onNavigateToLogin = navigateToLoginClearingStack,
-                onOpenWorkoutDetail = { workoutId ->
-                    navController.navigate(WorkoutDetailRoute(workoutId = workoutId))
-                }
+                onNavigateToLogin = navigateToLoginClearingStack
             )
             workoutGraph(
                 navController = navController,

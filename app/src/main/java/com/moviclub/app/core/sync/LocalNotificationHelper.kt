@@ -1,6 +1,7 @@
 package com.moviclub.app.core.sync
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -26,6 +26,8 @@ class LocalNotificationHelper @Inject constructor(
 
     fun createNotificationChannels() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+
+        deleteLegacyWorkoutChannels(manager)
 
         val streakChannel = NotificationChannel(
             CHANNEL_STREAK_REMINDERS,
@@ -67,11 +69,14 @@ class LocalNotificationHelper @Inject constructor(
             description = "Alertas de novas solicitações de amizade recebidas."
         }
 
+        val workoutTrackingChannel = buildWorkoutTrackingChannel()
+
         manager.createNotificationChannel(streakChannel)
         manager.createNotificationChannel(rankingChannel)
         manager.createNotificationChannel(chatChannel)
         manager.createNotificationChannel(feedReactionsChannel)
         manager.createNotificationChannel(friendRequestsChannel)
+        manager.createNotificationChannel(workoutTrackingChannel)
     }
 
     fun showStreakReminderNotification(effectiveStreak: Int) {
@@ -233,23 +238,6 @@ class LocalNotificationHelper @Inject constructor(
         }
     }
 
-    fun canPostPromotedLiveUpdates(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        return runCatching { manager.canPostPromotedNotifications() }.getOrDefault(false)
-    }
-
-    fun createLiveUpdatesSettingsIntent(): Intent {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            return Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
-        }
-        return Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
-    }
-
     private fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -267,6 +255,20 @@ class LocalNotificationHelper @Inject constructor(
         const val CHANNEL_CHAT_MESSAGES = "moviclub_chat_messages"
         const val CHANNEL_FEED_REACTIONS = "moviclub_feed_reactions"
         const val CHANNEL_FRIEND_REQUESTS = "moviclub_friend_requests"
+        const val CHANNEL_WORKOUT_TRACKING = "moviclub_workout_live_v3"
+
+        private val LEGACY_CHANNEL_IDS = listOf(
+            "moviclub_workout_tracking",
+            "moviclub_workout_live_v2"
+        )
+        private val ACTIVE_CHANNEL_IDS = setOf(
+            CHANNEL_STREAK_REMINDERS,
+            CHANNEL_RANKING_ALERTS,
+            CHANNEL_CHAT_MESSAGES,
+            CHANNEL_FEED_REACTIONS,
+            CHANNEL_FRIEND_REQUESTS,
+            CHANNEL_WORKOUT_TRACKING
+        )
 
         private const val NOTIFICATION_ID_STREAK = 2001
         private const val NOTIFICATION_ID_LEAGUE_PROMOTION = 2002
@@ -275,5 +277,38 @@ class LocalNotificationHelper @Inject constructor(
         private const val NOTIFICATION_ID_CHAT_BASE = 30_000
         private const val NOTIFICATION_ID_FEED_BASE = 70_000
         private const val NOTIFICATION_ID_FRIEND_REQ_BASE = 110_000
+
+        /**
+         * Removes legacy and duplicate MoviClub notification channels so Android settings
+         * display only the active canonical categories.
+         */
+        fun deleteLegacyWorkoutChannels(manager: NotificationManager) {
+            LEGACY_CHANNEL_IDS.forEach { legacyId ->
+                manager.deleteNotificationChannel(legacyId)
+            }
+            manager.notificationChannels
+                .map { it.id }
+                .filter { it.startsWith("moviclub_") && it !in ACTIVE_CHANNEL_IDS }
+                .forEach { staleId ->
+                    manager.deleteNotificationChannel(staleId)
+                }
+        }
+
+        /**
+         * Builds the canonical foreground workout notification channel.
+         */
+        fun buildWorkoutTrackingChannel(): NotificationChannel =
+            NotificationChannel(
+                CHANNEL_WORKOUT_TRACKING,
+                "Treino ao vivo",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Exibe cronômetro em tempo real e controles de pausa durante o treino ativo."
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
     }
 }

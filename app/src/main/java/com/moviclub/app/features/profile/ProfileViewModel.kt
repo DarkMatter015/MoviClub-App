@@ -9,6 +9,7 @@ import com.moviclub.app.core.domain.model.League
 import com.moviclub.app.core.domain.model.ThemeMode
 import com.moviclub.app.core.sync.NetworkMonitor
 import com.moviclub.app.core.sync.NotificationScheduler
+import com.moviclub.app.core.sync.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
@@ -30,7 +31,8 @@ class ProfileViewModel internal constructor(
     private val networkMonitor: NetworkMonitor,
     private val notificationScheduler: NotificationScheduler,
     private val saveThemeMode: suspend (ThemeMode) -> Unit = {},
-    private val saveNotifySocialAlerts: suspend (Boolean) -> Unit = {}
+    private val saveNotifySocialAlerts: suspend (Boolean) -> Unit = {},
+    private val enqueueSyncBeforeSignOut: () -> Unit = {}
 ) : ViewModel() {
 
     @Inject
@@ -39,14 +41,16 @@ class ProfileViewModel internal constructor(
         userRepository: UserRepository,
         networkMonitor: NetworkMonitor,
         notificationScheduler: NotificationScheduler,
-        preferencesDataStore: UserPreferencesDataStore
+        preferencesDataStore: UserPreferencesDataStore,
+        syncScheduler: SyncScheduler
     ) : this(
         authRepository = authRepository,
         userRepository = userRepository,
         networkMonitor = networkMonitor,
         notificationScheduler = notificationScheduler,
         saveThemeMode = preferencesDataStore::setThemeMode,
-        saveNotifySocialAlerts = preferencesDataStore::setNotifySocialAlerts
+        saveNotifySocialAlerts = preferencesDataStore::setNotifySocialAlerts,
+        enqueueSyncBeforeSignOut = syncScheduler::enqueueImmediateWorkoutSync
     )
 
     private data class ProfileLocalState(
@@ -103,7 +107,6 @@ class ProfileViewModel internal constructor(
             ProfileAction.EditProfileClicked -> sendEffect(ProfileEffect.NavigateToEditProfile)
             ProfileAction.WorkoutPreferencesClicked -> sendEffect(ProfileEffect.NavigateToWorkoutPreferences)
             ProfileAction.SensorDiagnosticsClicked -> sendEffect(ProfileEffect.NavigateToSensorDiagnostics)
-            ProfileAction.SyncQueueClicked -> sendEffect(ProfileEffect.NavigateToSyncQueue)
             ProfileAction.AboutClicked -> sendEffect(ProfileEffect.NavigateToAbout)
             is ProfileAction.ToggleStreakReminder -> updateStreakReminder(action.enabled)
             ProfileAction.ReminderTimeClicked -> localState.update {
@@ -236,7 +239,20 @@ class ProfileViewModel internal constructor(
     private fun openSyncBeforeSignOut() {
         if (localState.value.isSigningOut) return
         localState.update { it.copy(showSignOutDialog = false) }
-        sendEffect(ProfileEffect.NavigateToSyncQueue)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            sendEffect(
+                ProfileEffect.ShowMessage(
+                    "Sem conexão com a internet. Conecte-se para sincronizar seus treinos antes de sair."
+                )
+            )
+            return
+        }
+        enqueueSyncBeforeSignOut()
+        sendEffect(
+            ProfileEffect.ShowMessage(
+                "Sincronização iniciada. Aguarde a conclusão antes de sair."
+            )
+        )
     }
 
     private fun dismissSignOutDialog() {

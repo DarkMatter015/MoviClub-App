@@ -38,7 +38,6 @@ sealed interface ProfileAction {
     data object EditProfileClicked : ProfileAction
     data object WorkoutPreferencesClicked : ProfileAction
     data object SensorDiagnosticsClicked : ProfileAction
-    data object SyncQueueClicked : ProfileAction
     data object AboutClicked : ProfileAction
     data class ToggleStreakReminder(val enabled: Boolean) : ProfileAction
     data object ReminderTimeClicked : ProfileAction
@@ -59,7 +58,6 @@ sealed interface ProfileEffect {
     data object NavigateToEditProfile : ProfileEffect
     data object NavigateToWorkoutPreferences : ProfileEffect
     data object NavigateToSensorDiagnostics : ProfileEffect
-    data object NavigateToSyncQueue : ProfileEffect
     data object NavigateToAbout : ProfileEffect
     data object NavigateToLogin : ProfileEffect
     data class ShowMessage(val message: String) : ProfileEffect

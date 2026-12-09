@@ -3,13 +3,17 @@ package com.moviclub.app.features.home
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.domain.model.Workout
+import com.moviclub.app.core.sync.sanitizeSyncErrorForUser
 import com.moviclub.app.features.home.components.buildHomeHeroCopy
 import com.moviclub.app.features.home.components.buildWeekTimeline
 import com.moviclub.app.features.home.components.formatFirstName
 import com.moviclub.app.features.home.components.formatFriendsTodaySummary
 import com.moviclub.app.features.home.components.formatHourMinute
+import com.moviclub.app.features.home.components.formatLastSyncLabel
 import com.moviclub.app.features.home.components.formatOfflineCacheLabel
+import com.moviclub.app.features.home.components.resolveHomeSyncDisplayStatus
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,5 +118,78 @@ class HomeUiMappersTest {
         assertEquals("META SEMANAL CONCLUÍDA", doneTitle)
         assertTrue(doneSub.contains("+120 pts hoje"))
         assertTrue(doneSub.contains("45 min ativos"))
+    }
+
+    @Test
+    fun resolveHomeSyncDisplayStatus_coversAllFiveStatesWithCorrectPriority() {
+        assertEquals(
+            HomeSyncDisplayStatus.SYNCING,
+            resolveHomeSyncDisplayStatus(isOnline = true, isSyncing = true, pendingCount = 2, failedCount = 1)
+        )
+        assertEquals(
+            HomeSyncDisplayStatus.OFFLINE,
+            resolveHomeSyncDisplayStatus(isOnline = false, isSyncing = false, pendingCount = 2, failedCount = 1)
+        )
+        assertEquals(
+            HomeSyncDisplayStatus.ERROR,
+            resolveHomeSyncDisplayStatus(isOnline = true, isSyncing = false, pendingCount = 2, failedCount = 1)
+        )
+        assertEquals(
+            HomeSyncDisplayStatus.PENDING,
+            resolveHomeSyncDisplayStatus(isOnline = true, isSyncing = false, pendingCount = 2, failedCount = 0)
+        )
+        assertEquals(
+            HomeSyncDisplayStatus.SYNCED,
+            resolveHomeSyncDisplayStatus(isOnline = true, isSyncing = false, pendingCount = 0, failedCount = 0)
+        )
+    }
+
+    @Test
+    fun formatLastSyncLabel_handlesZeroTodayAndPastDates() {
+        val zone = ZoneOffset.UTC
+        assertNull(formatLastSyncLabel(0L, zone))
+        assertNull(formatLastSyncLabel(-1L, zone))
+
+        val todayAtNineThirty = LocalDate.now(zone).atTime(9, 30).toInstant(zone).toEpochMilli()
+        assertEquals("hoje às 09:30", formatLastSyncLabel(todayAtNineThirty, zone))
+
+        val pastDate = LocalDateTime.of(2025, 11, 5, 18, 45).toInstant(zone).toEpochMilli()
+        assertEquals("05/11 às 18:45", formatLastSyncLabel(pastDate, zone))
+    }
+
+    @Test
+    fun sanitizeSyncErrorForUser_removesFirebaseAndFirestoreAndMapsKnownErrors() {
+        assertNull(sanitizeSyncErrorForUser(null))
+        assertNull(sanitizeSyncErrorForUser("   "))
+
+        assertEquals(
+            "Sem conexão com a internet durante o envio.",
+            sanitizeSyncErrorForUser("FirebaseNetworkException: Unable to resolve host")
+        )
+        assertEquals(
+            "A conexão demorou mais que o esperado. Tente novamente.",
+            sanitizeSyncErrorForUser("DEADLINE_EXCEEDED ao enviar")
+        )
+        assertEquals(
+            "Serviço temporariamente indisponível. Tente novamente em instantes.",
+            sanitizeSyncErrorForUser("Firestore UNAVAILABLE")
+        )
+        assertEquals(
+            "Não foi possível confirmar sua sessão. Tente entrar novamente na sua conta.",
+            sanitizeSyncErrorForUser("Permissão negada ao gravar no Firestore.")
+        )
+        assertEquals(
+            "Não foi possível sincronizar no momento. Tente novamente em instantes.",
+            sanitizeSyncErrorForUser("Erro interno do Firebase Firestore (INVALID_ARGUMENT)")
+        )
+        assertEquals(
+            "Dados do treino rejeitados"
+                .let { sanitizeSyncErrorForUser(it) },
+            "Não foi possível sincronizar no momento. Tente novamente em instantes."
+        )
+        assertEquals(
+            "Erro inesperado ao enviar",
+            sanitizeSyncErrorForUser("  Erro inesperado ao enviar  ")
+        )
     }
 }

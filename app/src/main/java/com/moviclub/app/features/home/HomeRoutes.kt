@@ -16,7 +16,6 @@ const val HOME_ROUTE = "home"
 fun NavGraphBuilder.homeGraph(
     onStartWorkout: (Modality) -> Unit,
     onOpenTraining: () -> Unit,
-    onOpenSyncQueue: () -> Unit,
     onOpenSocialRankings: () -> Unit,
     onOpenSocialFriends: () -> Unit,
     onOpenWorkoutDetail: (workoutId: String) -> Unit
@@ -25,7 +24,6 @@ fun NavGraphBuilder.homeGraph(
         HomeRoute(
             onStartWorkout = onStartWorkout,
             onOpenTraining = onOpenTraining,
-            onOpenSyncQueue = onOpenSyncQueue,
             onOpenSocialRankings = onOpenSocialRankings,
             onOpenSocialFriends = onOpenSocialFriends,
             onOpenWorkoutDetail = onOpenWorkoutDetail
@@ -37,7 +35,6 @@ fun NavGraphBuilder.homeGraph(
 fun HomeRoute(
     onStartWorkout: (Modality) -> Unit,
     onOpenTraining: () -> Unit,
-    onOpenSyncQueue: () -> Unit,
     onOpenSocialRankings: () -> Unit,
     onOpenSocialFriends: () -> Unit,
     onOpenWorkoutDetail: (workoutId: String) -> Unit,
@@ -48,7 +45,6 @@ fun HomeRoute(
 
     val currentOnStartWorkout by rememberUpdatedState(onStartWorkout)
     val currentOnOpenTraining by rememberUpdatedState(onOpenTraining)
-    val currentOnOpenSyncQueue by rememberUpdatedState(onOpenSyncQueue)
     val currentOnOpenSocialRankings by rememberUpdatedState(onOpenSocialRankings)
     val currentOnOpenSocialFriends by rememberUpdatedState(onOpenSocialFriends)
     val currentOnOpenWorkoutDetail by rememberUpdatedState(onOpenWorkoutDetail)
@@ -56,7 +52,6 @@ fun HomeRoute(
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
-                HomeEffect.NavigateToSyncQueue -> currentOnOpenSyncQueue()
                 HomeEffect.NavigateToTraining -> currentOnOpenTraining()
                 is HomeEffect.StartWorkout -> currentOnStartWorkout(effect.modality)
                 HomeEffect.NavigateToSocialRankings -> currentOnOpenSocialRankings()

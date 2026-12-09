@@ -65,6 +65,7 @@ import com.moviclub.app.core.domain.model.GymSetEntry
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.Workout
+import com.moviclub.app.core.sync.sanitizeSyncErrorForUser
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.workout.components.CompletedGymExercisesSection
 import com.moviclub.app.features.workout.components.WorkoutMetric
@@ -520,7 +521,8 @@ private fun SyncStatusDetailCard(
             contentColor = MaterialTheme.colorScheme.error,
             icon = Icons.Outlined.ErrorOutline,
             title = "Falha na sincronização",
-            subtitle = workout.lastSyncError ?: "Toque para tentar enviar novamente"
+            subtitle = sanitizeSyncErrorForUser(workout.lastSyncError)
+                ?: "Toque para tentar enviar novamente"
         )
     }
 

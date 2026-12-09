@@ -10,12 +10,17 @@ import com.moviclub.app.core.data.local.entity.WorkoutEntity
 import com.moviclub.app.core.data.local.prefs.UserPreferencesDataStore
 import com.moviclub.app.core.data.mapper.toDomain
 import com.moviclub.app.core.data.repository.AuthRepository
+import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.sync.NetworkMonitor
+import com.moviclub.app.core.sync.SyncScheduler
+import com.moviclub.app.core.sync.sanitizeSyncErrorForUser
 import com.moviclub.app.core.util.DateTimeKeys
 import com.moviclub.app.features.home.components.buildWeekTimeline
 import com.moviclub.app.features.home.components.formatFirstName
 import com.moviclub.app.features.home.components.formatHourMinute
+import com.moviclub.app.features.home.components.formatLastSyncLabel
+import com.moviclub.app.features.home.components.resolveHomeSyncDisplayStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.LocalDate
@@ -24,11 +29,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,22 +44,30 @@ class HomeViewModel @Inject constructor(
     workoutDao: WorkoutDao,
     socialCacheDao: SocialCacheDao,
     preferencesDataStore: UserPreferencesDataStore,
-    networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val syncScheduler: SyncScheduler
 ) : ViewModel() {
 
     private data class WorkoutBundle(
         val weekWorkouts: List<WorkoutEntity>,
         val completedWorkouts: List<WorkoutEntity>,
-        val pendingCount: Int
+        val pendingAndFailedWorkouts: List<WorkoutEntity>
     )
 
     private data class SocialBundle(
         val friends: List<CachedFriendEntity>,
         val leagueRanking: List<CachedRankingEntryEntity>,
         val isOnline: Boolean,
-        val lastSocialSyncMillis: Long
+        val lastSocialSyncMillis: Long,
+        val lastWorkoutSyncMillis: Long
     )
 
+    private data class SyncControlBundle(
+        val isSyncRunning: Boolean,
+        val showSyncStatusModal: Boolean
+    )
+
+    private val showSyncStatusModal = MutableStateFlow(false)
     private val effects = Channel<HomeEffect>(Channel.BUFFERED)
     val effect: Flow<HomeEffect> = effects.receiveAsFlow()
 
@@ -62,7 +75,17 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = authRepository.observeCurrentUserProfile()
         .flatMapLatest { profile ->
             if (profile == null) {
-                flowOf(HomeUiState(isOffline = !networkMonitor.isCurrentlyOnline()))
+                combine(networkMonitor.isOnline, showSyncStatusModal) { isOnline, showModal ->
+                    HomeUiState(
+                        isOffline = !isOnline,
+                        syncStatus = if (isOnline) {
+                            HomeSyncDisplayStatus.SYNCED
+                        } else {
+                            HomeSyncDisplayStatus.OFFLINE
+                        },
+                        showSyncStatusModal = showModal
+                    )
+                }
             } else {
                 val weekKey = DateTimeKeys.currentWeekKey()
                 val monthKey = DateTimeKeys.currentMonthKey()
@@ -71,21 +94,34 @@ class HomeViewModel @Inject constructor(
                 val workoutFlow = combine(
                     workoutDao.observeWorkoutsByWeek(profile.uid, weekKey),
                     workoutDao.observeCompletedWorkouts(profile.uid),
-                    authRepository.observePendingSyncCount()
-                ) { weekWorkouts, completedWorkouts, pendingCount ->
-                    WorkoutBundle(weekWorkouts, completedWorkouts, pendingCount)
+                    workoutDao.observePendingAndFailedWorkouts()
+                ) { weekWorkouts, completedWorkouts, pendingAndFailedWorkouts ->
+                    WorkoutBundle(weekWorkouts, completedWorkouts, pendingAndFailedWorkouts)
                 }
 
                 val socialFlow = combine(
                     socialCacheDao.observeFriends(),
                     socialCacheDao.observeRanking(leagueScopeKey),
                     networkMonitor.isOnline,
-                    preferencesDataStore.lastSocialSyncMillis
-                ) { friends, ranking, isOnline, lastSyncMillis ->
-                    SocialBundle(friends, ranking, isOnline, lastSyncMillis)
+                    preferencesDataStore.userPreferences
+                ) { friends, ranking, isOnline, prefs ->
+                    SocialBundle(
+                        friends = friends,
+                        leagueRanking = ranking,
+                        isOnline = isOnline,
+                        lastSocialSyncMillis = prefs.lastSocialSyncMillis,
+                        lastWorkoutSyncMillis = prefs.lastWorkoutSyncMillis
+                    )
                 }
 
-                combine(workoutFlow, socialFlow) { workoutData, socialData ->
+                val syncControlFlow = combine(
+                    syncScheduler.observeSyncRunning(),
+                    showSyncStatusModal
+                ) { isSyncRunning, showModal ->
+                    SyncControlBundle(isSyncRunning = isSyncRunning, showSyncStatusModal = showModal)
+                }
+
+                combine(workoutFlow, socialFlow, syncControlFlow) { workoutData, socialData, syncControl ->
                     val zoneId = ZoneId.systemDefault()
                     val today = LocalDate.now(zoneId)
                     val todayKey = DateTimeKeys.todayLocalDateKey(zoneId)
@@ -120,6 +156,27 @@ class HomeViewModel @Inject constructor(
                             )
                         }
 
+                    val userQueue = workoutData.pendingAndFailedWorkouts.filter { it.uid == profile.uid }
+                    val failedSyncCount = userQueue.count { it.syncStatus == SyncStatus.FAILED.name }
+                    val pendingSyncCount = userQueue.size
+                    val isSyncing = socialData.isOnline && (
+                        syncControl.isSyncRunning ||
+                            userQueue.any { it.syncStatus == SyncStatus.SYNCING.name }
+                        )
+                    val syncStatus = resolveHomeSyncDisplayStatus(
+                        isOnline = socialData.isOnline,
+                        isSyncing = isSyncing,
+                        pendingCount = pendingSyncCount,
+                        failedCount = failedSyncCount
+                    )
+                    val rawSyncError = (
+                        userQueue.filter {
+                            it.syncStatus == SyncStatus.FAILED.name && !it.lastSyncError.isNullOrBlank()
+                        }.maxByOrNull { it.startedAt }
+                            ?: userQueue.filter { !it.lastSyncError.isNullOrBlank() }
+                                .maxByOrNull { it.startedAt }
+                        )?.lastSyncError
+
                     HomeUiState(
                         firstName = formatFirstName(profile.displayName),
                         effectiveStreak = DateTimeKeys.effectiveStreak(
@@ -128,7 +185,7 @@ class HomeViewModel @Inject constructor(
                             zoneId = zoneId
                         ),
                         trainedToday = profile.lastWorkoutDate == todayKey || todayWorkouts.isNotEmpty(),
-                        pendingSyncCount = workoutData.pendingCount,
+                        pendingSyncCount = pendingSyncCount,
                         pointsToday = todayWorkouts.sumOf { it.points },
                         activeMinutesToday = todayWorkouts.sumOf { it.activeDurationSec } / 60L,
                         weeklyGoalType = profile.weeklyGoalType,
@@ -144,7 +201,13 @@ class HomeViewModel @Inject constructor(
                         friendsTrainedToday = friendsToday,
                         lastWorkout = workoutData.completedWorkouts.firstOrNull()?.toDomain(),
                         isOffline = !socialData.isOnline,
-                        cachedAtTimeLabel = formatHourMinute(socialData.lastSocialSyncMillis, zoneId)
+                        cachedAtTimeLabel = formatHourMinute(socialData.lastSocialSyncMillis, zoneId),
+                        syncStatus = syncStatus,
+                        failedSyncCount = failedSyncCount,
+                        isSyncing = isSyncing,
+                        syncErrorMessage = sanitizeSyncErrorForUser(rawSyncError),
+                        lastWorkoutSyncLabel = formatLastSyncLabel(socialData.lastWorkoutSyncMillis, zoneId),
+                        showSyncStatusModal = syncControl.showSyncStatusModal
                     )
                 }
             }
@@ -157,7 +220,13 @@ class HomeViewModel @Inject constructor(
 
     fun onAction(action: HomeAction) {
         when (action) {
-            HomeAction.OpenSyncQueue -> sendEffect(HomeEffect.NavigateToSyncQueue)
+            HomeAction.OpenSyncStatusModal -> showSyncStatusModal.value = true
+            HomeAction.DismissSyncStatusModal -> showSyncStatusModal.value = false
+            HomeAction.RetrySyncClicked -> {
+                if (networkMonitor.isCurrentlyOnline()) {
+                    syncScheduler.enqueueImmediateWorkoutSync(retryFailed = true)
+                }
+            }
             HomeAction.OpenTraining -> sendEffect(HomeEffect.NavigateToTraining)
             is HomeAction.QuickStartWorkout -> sendEffect(HomeEffect.StartWorkout(action.modality))
             HomeAction.OpenRanking -> sendEffect(HomeEffect.NavigateToSocialRankings)

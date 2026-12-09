@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,7 +112,9 @@ fun CreateGroupView(
                     color = MaterialTheme.colorScheme.secondary
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     VisibilityOptionCard(
@@ -119,7 +123,7 @@ fun CreateGroupView(
                         icon = Icons.Outlined.Lock,
                         selected = uiState.visibility == GroupVisibility.PRIVATE,
                         onClick = { onAction(CreateGroupAction.VisibilityChanged(GroupVisibility.PRIVATE)) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     VisibilityOptionCard(
                         title = "Público",
@@ -127,7 +131,7 @@ fun CreateGroupView(
                         icon = Icons.Outlined.Public,
                         selected = uiState.visibility == GroupVisibility.PUBLIC,
                         onClick = { onAction(CreateGroupAction.VisibilityChanged(GroupVisibility.PUBLIC)) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
             }
@@ -176,7 +180,7 @@ private fun VisibilityOptionCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.Start
         ) {

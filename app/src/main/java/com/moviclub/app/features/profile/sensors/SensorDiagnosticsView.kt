@@ -5,9 +5,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -382,7 +386,7 @@ private fun SensitivityCalibrationCard(
 ) {
     SensorSectionCard(
         icon = Icons.Outlined.Tune,
-        title = "Sensibilidade de Passos (Fallback)",
+        title = "Sensibilidade de Passos",
         badgeText = "Limiar ${selected.stepThreshold}",
         badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
         badgeContent = MaterialTheme.colorScheme.onSecondaryContainer
@@ -394,7 +398,9 @@ private fun SensitivityCalibrationCard(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SensitivityOptionCard(
@@ -402,14 +408,18 @@ private fun SensitivityCalibrationCard(
                 subtitle = "Menos falsos positivos",
                 selected = selected == SensorSensitivity.STANDARD,
                 onClick = { onSelect(SensorSensitivity.STANDARD) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
             SensitivityOptionCard(
                 title = "Alta (${SensorSensitivity.HIGH.stepThreshold})",
                 subtitle = "Passos mais leves",
                 selected = selected == SensorSensitivity.HIGH,
                 onClick = { onSelect(SensorSensitivity.HIGH) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
     }
@@ -464,6 +474,7 @@ private fun SensitivityOptionCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SensorSectionCard(
     icon: ImageVector,
@@ -486,12 +497,14 @@ private fun SensorSectionCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -512,6 +525,8 @@ private fun SensorSectionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeContent,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .background(badgeContainer, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp)

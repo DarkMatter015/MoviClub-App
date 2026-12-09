@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.moviclub.app.core.data.local.dao.SocialCacheDao
 import com.moviclub.app.core.data.local.dao.UserDao
@@ -399,16 +400,16 @@ class SocialRepositoryImpl @Inject constructor(
             val batch = firestore.batch()
             batch.set(firestore.collection(GROUPS_COLLECTION).document(groupId), groupDto)
             batch.set(firestore.collection(GROUP_INVITE_CODES_COLLECTION).document(inviteCode), codeDto)
-            batch.set(
-                firestore.collection(GROUPS_COLLECTION)
-                    .document(groupId)
-                    .collection(RANKINGS_SUBCOLLECTION)
-                    .document(monthKey)
-                    .collection(ENTRIES_SUBCOLLECTION)
-                    .document(uid),
-                initialEntry
-            )
             batch.commit().await()
+
+            firestore.collection(GROUPS_COLLECTION)
+                .document(groupId)
+                .collection(RANKINGS_SUBCOLLECTION)
+                .document(monthKey)
+                .collection(ENTRIES_SUBCOLLECTION)
+                .document(uid)
+                .set(initialEntry)
+                .await()
 
             val entity = groupDto.toCachedGroupEntity(
                 fallbackGroupId = groupId,
@@ -420,9 +421,18 @@ class SocialRepositoryImpl @Inject constructor(
             Result.success(entity.toDomain())
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: FirebaseFirestoreException) {
+            val friendlyMessage = when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Sem permissão para criar o grupo. Verifique sua sessão e tente novamente."
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Sem conexão com o servidor. Tente novamente."
+                else -> "Não foi possível criar o grupo. Tente novamente."
+            }
+            Result.failure(IllegalStateException(friendlyMessage))
+        } catch (_: Exception) {
             Result.failure(
-                IllegalStateException(e.message ?: "Não foi possível criar o grupo.")
+                IllegalStateException("Não foi possível criar o grupo.")
             )
         }
     }

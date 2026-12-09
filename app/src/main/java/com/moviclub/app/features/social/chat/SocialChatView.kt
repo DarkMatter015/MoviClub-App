@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -44,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -166,9 +169,19 @@ fun SocialChatView(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
+                val backgroundColor = MaterialTheme.colorScheme.background
+                val fadeBrush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.34f to backgroundColor.copy(alpha = 0.88f),
+                    0.68f to backgroundColor.copy(alpha = 0.98f),
+                    1.0f to backgroundColor
+                )
+
                 if (uiState.messages.isEmpty()) {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 96.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
@@ -188,7 +201,7 @@ fun SocialChatView(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(
@@ -224,49 +237,60 @@ fun SocialChatView(
 
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = uiState.messageInput,
-                        onValueChange = { onAction(SocialChatAction.MessageInputChanged(it)) },
-                        enabled = uiState.isOnline,
-                        placeholder = {
-                            Text(
-                                if (uiState.isOnline) {
-                                    "Mensagem..."
-                                } else {
-                                    "Conecte-se para enviar mensagens"
-                                }
-                            )
-                        },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.weight(1f)
-                    )
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 88.dp)
+                )
 
-                    IconButton(
-                        onClick = { onAction(SocialChatAction.SendMessage) },
-                        enabled = uiState.isOnline && uiState.messageInput.isNotBlank() && !uiState.isSending,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        ),
-                        modifier = Modifier.size(48.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(fadeBrush)
+                        .padding(start = 14.dp, end = 14.dp, top = 30.dp, bottom = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Enviar")
+                        OutlinedTextField(
+                            value = uiState.messageInput,
+                            onValueChange = { onAction(SocialChatAction.MessageInputChanged(it)) },
+                            enabled = uiState.isOnline,
+                            placeholder = {
+                                Text(
+                                    if (uiState.isOnline) {
+                                        "Mensagem..."
+                                    } else {
+                                        "Conecte-se para enviar mensagens"
+                                    }
+                                )
+                            },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        IconButton(
+                            onClick = { onAction(SocialChatAction.SendMessage) },
+                            enabled = uiState.isOnline && uiState.messageInput.isNotBlank() && !uiState.isSending,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            ),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Enviar")
+                        }
                     }
                 }
             }

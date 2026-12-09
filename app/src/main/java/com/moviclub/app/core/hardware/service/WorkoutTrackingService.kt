@@ -2,7 +2,6 @@ package com.moviclub.app.core.hardware.service
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -20,6 +19,7 @@ import com.moviclub.app.R
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.hardware.ActiveWorkoutSession
 import com.moviclub.app.core.hardware.WorkoutSessionManager
+import com.moviclub.app.core.sync.LocalNotificationHelper
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
 import javax.inject.Inject
@@ -267,7 +267,7 @@ class WorkoutTrackingService : Service() {
 
         // Android 16 Live Update (standard style): ongoing + requestPromotedOngoing + title,
         // no custom RemoteViews, not colorized, not a group summary.
-        return NotificationCompat.Builder(this, CHANNEL_WORKOUT_TRACKING)
+        return NotificationCompat.Builder(this, LocalNotificationHelper.CHANNEL_WORKOUT_TRACKING)
             .setSmallIcon(R.drawable.ic_moviclub_logo)
             .setColor(accentColor)
             .setContentTitle(title)
@@ -299,19 +299,8 @@ class WorkoutTrackingService : Service() {
 
     private fun createTrackingNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_WORKOUT_TRACKING,
-            "Treino ao vivo",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Exibe cronômetro em tempo real e controles de pausa durante o treino ativo."
-            setSound(null, null)
-            enableVibration(false)
-            enableLights(false)
-            setShowBadge(false)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-        manager.createNotificationChannel(channel)
+        LocalNotificationHelper.deleteLegacyWorkoutChannels(manager)
+        manager.createNotificationChannel(LocalNotificationHelper.buildWorkoutTrackingChannel())
     }
 
     private fun formatElapsedTimer(totalSeconds: Long): String {
@@ -331,7 +320,6 @@ class WorkoutTrackingService : Service() {
         const val ACTION_TOGGLE_PAUSE = "com.moviclub.app.action.WORKOUT_TOGGLE_PAUSE"
         const val ACTION_STOP = "com.moviclub.app.action.WORKOUT_STOP"
 
-        private const val CHANNEL_WORKOUT_TRACKING = "moviclub_workout_live_v3"
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_CODE_OPEN_APP = 101
         private const val REQUEST_CODE_TOGGLE_PAUSE = 102

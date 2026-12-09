@@ -125,7 +125,8 @@ service cloud.firestore {
                     && (get(/databases/$(database)/documents/groups/$(groupId)).data.isPublic == true
                         || request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
         allow write: if isOwner(uid)
-                     && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+                     && existsAfter(/databases/$(database)/documents/groups/$(groupId))
+                     && request.auth.uid in getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
       }
     }
 

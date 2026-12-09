@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.features.home.ActiveFriendSummary
+import com.moviclub.app.features.home.HomeSyncDisplayStatus
 import com.moviclub.app.features.home.WeekDayStatus
 import java.time.DayOfWeek
 import java.time.Instant
@@ -19,6 +20,7 @@ import java.util.Locale
 
 private val PtBr: Locale = Locale.forLanguageTag("pt-BR")
 private val DateTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM • HH:mm", PtBr)
+private val DayMonthHourMinuteFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm", PtBr)
 private val HourMinuteFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", PtBr)
 
 /** Extrai o primeiro nome para a saudação curta ("Olá, Allan"). */
@@ -83,3 +85,30 @@ internal val Modality.homeIcon: ImageVector
         Modality.RUNNING -> Icons.AutoMirrored.Outlined.DirectionsRun
         Modality.GYM -> Icons.Outlined.FitnessCenter
     }
+
+internal fun resolveHomeSyncDisplayStatus(
+    isOnline: Boolean,
+    isSyncing: Boolean,
+    pendingCount: Int,
+    failedCount: Int
+): HomeSyncDisplayStatus = when {
+    isSyncing -> HomeSyncDisplayStatus.SYNCING
+    !isOnline -> HomeSyncDisplayStatus.OFFLINE
+    failedCount > 0 -> HomeSyncDisplayStatus.ERROR
+    pendingCount > 0 -> HomeSyncDisplayStatus.PENDING
+    else -> HomeSyncDisplayStatus.SYNCED
+}
+
+internal fun formatLastSyncLabel(
+    epochMillis: Long,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): String? {
+    if (epochMillis <= 0L) return null
+    val zoned = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
+    val today = LocalDate.now(zoneId)
+    return if (zoned.toLocalDate() == today) {
+        "hoje às ${HourMinuteFormat.format(zoned)}"
+    } else {
+        DayMonthHourMinuteFormat.format(zoned)
+    }
+}

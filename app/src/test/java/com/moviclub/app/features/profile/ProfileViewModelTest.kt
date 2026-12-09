@@ -59,9 +59,6 @@ class ProfileViewModelTest {
         viewModel.onAction(ProfileAction.SensorDiagnosticsClicked)
         assertEquals(ProfileEffect.NavigateToSensorDiagnostics, viewModel.effects.first())
 
-        viewModel.onAction(ProfileAction.SyncQueueClicked)
-        assertEquals(ProfileEffect.NavigateToSyncQueue, viewModel.effects.first())
-
         viewModel.onAction(ProfileAction.AboutClicked)
         assertEquals(ProfileEffect.NavigateToAbout, viewModel.effects.first())
     }
@@ -150,8 +147,13 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun syncBeforeSignOutDismissesDialogAndNavigatesToSyncQueue() = runTest(testDispatcher) {
-        val viewModel = createViewModel(pendingSyncCount = 3)
+    fun syncBeforeSignOutDismissesDialogAndTriggersSyncWhenOnline() = runTest(testDispatcher) {
+        var syncTriggered = false
+        val viewModel = createViewModel(
+            pendingSyncCount = 3,
+            online = true,
+            enqueueSyncBeforeSignOut = { syncTriggered = true }
+        )
         val collectJob = launch { viewModel.uiState.collect {} }
 
         viewModel.onAction(ProfileAction.SignOutClicked)
@@ -163,7 +165,39 @@ class ProfileViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.showSignOutDialog)
-        assertEquals(ProfileEffect.NavigateToSyncQueue, viewModel.effects.first())
+        assertTrue(syncTriggered)
+        assertEquals(
+            ProfileEffect.ShowMessage("Sincronização iniciada. Aguarde a conclusão antes de sair."),
+            viewModel.effects.first()
+        )
+        collectJob.cancel()
+    }
+
+    @Test
+    fun syncBeforeSignOutShowsOfflineMessageWithoutTriggeringSync() = runTest(testDispatcher) {
+        var syncTriggered = false
+        val viewModel = createViewModel(
+            pendingSyncCount = 2,
+            online = false,
+            enqueueSyncBeforeSignOut = { syncTriggered = true }
+        )
+        val collectJob = launch { viewModel.uiState.collect {} }
+
+        viewModel.onAction(ProfileAction.SignOutClicked)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showSignOutDialog)
+
+        viewModel.onAction(ProfileAction.SyncBeforeSignOutClicked)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.showSignOutDialog)
+        assertFalse(syncTriggered)
+        assertEquals(
+            ProfileEffect.ShowMessage(
+                "Sem conexão com a internet. Conecte-se para sincronizar seus treinos antes de sair."
+            ),
+            viewModel.effects.first()
+        )
         collectJob.cancel()
     }
 
@@ -217,14 +251,16 @@ class ProfileViewModelTest {
         userRepository: FakeUserRepository = FakeUserRepository(currentProfile = sampleProfile()),
         notificationScheduler: FakeNotificationScheduler = FakeNotificationScheduler(),
         pendingSyncCount: Int = 0,
-        online: Boolean = true
+        online: Boolean = true,
+        enqueueSyncBeforeSignOut: () -> Unit = {}
     ): ProfileViewModel = ProfileViewModel(
         authRepository = FakeAuthRepository(pendingSyncCount = pendingSyncCount),
         userRepository = userRepository,
         networkMonitor = FakeNetworkMonitor(online = online),
         notificationScheduler = notificationScheduler,
         saveThemeMode = userRepository::setThemeMode,
-        saveNotifySocialAlerts = userRepository::setNotifySocialAlerts
+        saveNotifySocialAlerts = userRepository::setNotifySocialAlerts,
+        enqueueSyncBeforeSignOut = enqueueSyncBeforeSignOut
     )
 
     private fun sampleProfile(isPublic: Boolean = true) = UserProfile(

@@ -347,13 +347,17 @@ class SyncWorkoutWorker @AssistedInject constructor(
     private fun mapErrorToPortuguese(error: Exception): String = when (error) {
         is FirebaseNetworkException -> "Sem conexão com a internet durante o envio."
         is FirebaseFirestoreException -> when (error.code) {
-            FirebaseFirestoreException.Code.UNAVAILABLE -> "Servidor indisponível no momento."
-            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> "Tempo esgotado ao enviar o treino."
-            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Permissão negada ao gravar no Firestore."
-            FirebaseFirestoreException.Code.INVALID_ARGUMENT -> "Dados do treino rejeitados pelo servidor."
-            else -> "Falha ao sincronizar com o servidor (${error.code.name})."
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Serviço temporariamente indisponível. Tente novamente em instantes."
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                "A conexão demorou mais que o esperado. Tente novamente."
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Não foi possível confirmar sua sessão. Tente entrar novamente na sua conta."
+            FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
+                "Não foi possível validar os dados do treino para envio."
+            else -> "Não foi possível sincronizar no momento. Tente novamente em instantes."
         }
-        else -> "Falha ao sincronizar o treino. Tente novamente."
+        else -> "Não foi possível sincronizar no momento. Tente novamente em instantes."
     }
 
     private enum class SingleSyncOutcome {
