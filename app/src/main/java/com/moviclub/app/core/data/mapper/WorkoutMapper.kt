@@ -19,6 +19,12 @@ import kotlinx.serialization.json.Json
 
 private val workoutMapperJson = Json { ignoreUnknownKeys = true }
 
+/**
+ * Converte [WorkoutEntity] do Room para o modelo de domínio [Workout].
+ *
+ * Desserializa `intensitySamplesJson` e `gymExercisesJson` de forma defensiva (`runCatching`)
+ * para que eventuais registros legados ou corrompidos não impeçam a leitura do histórico.
+ */
 fun WorkoutEntity.toDomain(): Workout {
     val parsedSamples = runCatching {
         if (intensitySamplesJson.isBlank()) {
@@ -66,6 +72,10 @@ fun WorkoutEntity.toDomain(): Workout {
     )
 }
 
+/**
+ * Converte [Workout] de domínio para [WorkoutEntity], resolvendo `monthKey`/`weekKey` a partir
+ * de `startedAt` caso ainda não estejam preenchidos.
+ */
 fun Workout.toEntity(): WorkoutEntity {
     val resolvedMonthKey = monthKey.ifBlank {
         if (startedAt > 0L) DateTimeKeys.monthKeyFromEpochMillis(startedAt)
@@ -106,6 +116,10 @@ fun Workout.toEntity(): WorkoutEntity {
     )
 }
 
+/**
+ * Converte [WorkoutDto] restaurado do Firestore em [WorkoutEntity] local já marcado como
+ * `COMPLETED` e `SYNCED`, pronto para compor o histórico offline após login em novo aparelho.
+ */
 fun WorkoutDto.toEntity(fallbackId: String, fallbackUid: String): WorkoutEntity {
     val resolvedId = id.ifBlank { fallbackId }
     val resolvedUid = uid.ifBlank { fallbackUid }
@@ -147,6 +161,7 @@ fun WorkoutDto.toEntity(fallbackId: String, fallbackUid: String): WorkoutEntity 
     )
 }
 
+/** Serializa [Workout] para [WorkoutDto] antes do envio transacional no [SyncWorkoutWorker]. */
 fun Workout.toDto(userDisplayName: String): WorkoutDto = WorkoutDto(
     id = id,
     uid = uid,

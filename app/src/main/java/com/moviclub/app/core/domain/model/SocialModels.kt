@@ -1,5 +1,8 @@
 package com.moviclub.app.core.domain.model
 
+/** Modelos de domínio da camada social (feed, rankings, ligas, grupos, amizades e chat). */
+
+/** Abas internas da tela Social sincronizadas com argumento de rota (`?tab=`). */
 enum class SocialTab(val queryValue: String, val title: String) {
     FEED("feed", "Feed"),
     RANKINGS("rankings", "Rankings"),
@@ -58,6 +61,7 @@ enum class ChatReactionType(val emoji: String, val accessibilityLabel: String) {
     }
 }
 
+/** Badges automáticos exibidos nos posts do feed conforme conquistas obtidas no treino. */
 enum class PostAchievementBadge(val code: String, val label: String) {
     WEEKLY_GOAL_BONUS("WEEKLY_GOAL_BONUS", "Meta Semanal +100 pts"),
     STREAK_5_PLUS("STREAK_5_PLUS", "Ofensiva 5+ Dias"),
@@ -79,6 +83,7 @@ enum class RankingScope(val label: String) {
     GROUPS("Grupos")
 }
 
+/** Estado da relação entre o usuário autenticado e outro usuário na busca social. */
 enum class RelationshipState {
     NONE,
     OUTGOING_PENDING,
@@ -86,6 +91,7 @@ enum class RelationshipState {
     ALREADY_FRIEND
 }
 
+/** Publicação de treino compartilhada no feed social, com foto compactada em Base64 e reações agregadas. */
 data class FeedPost(
     val id: String,
     val authorUid: String,
@@ -136,6 +142,7 @@ data class MonthlyHistoryRecord(
     val finalGlobalRank: Int?
 )
 
+/** Sumário computado para exibir progresso na liga atual, rival acima e dias até o fechamento mensal. */
 data class LeagueProgressSummary(
     val currentLeague: League,
     val currentPoints: Int,

@@ -53,10 +53,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/** Exceção de domínio disparada quando a transação de onboarding encontra `@username` já reservado por outro `uid`. */
 class UsernameAlreadyTakenException(
     message: String = "Este @username já está em uso. Escolha outro."
 ) : IllegalStateException(message)
 
+/**
+ * Contrato de autenticação, resolução de sessão offline-first, reserva de `@username` e logout.
+ */
 interface AuthRepository {
     val currentUserUid: String?
     fun observeCurrentUserProfile(): Flow<UserProfile?>
@@ -83,6 +87,17 @@ private sealed interface RemoteProfileFetchResult {
     data class Error(val message: String) : RemoteProfileFetchResult
 }
 
+/**
+ * Implementação de [AuthRepository] integrando [FirebaseAuth], [FirebaseFirestore],
+ * [GoogleAuthClient] e o banco local Room ([MoviClubDatabase]).
+ *
+ * Responsabilidades principais:
+ * - Decidir na abertura do app ([resolveSession]) entre sessão offline pronta, restauração
+ *   remota, onboarding pendente ou tela de login.
+ * - Garantir unicidade global de `@username` via transação Firestore em `usernames/{username}` + `users/{uid}`.
+ * - Hidratar Room (perfil, modalidades, histórico mensal, últimos 50 treinos, amigos e grupos)
+ *   ao entrar em um novo dispositivo.
+ */
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     @ApplicationContext private val appContext: Context,
@@ -101,6 +116,10 @@ class AuthRepositoryImpl @Inject constructor(
     override val currentUserUid: String?
         get() = firebaseAuth.currentUser?.uid
 
+    /**
+     * Observa reativamente o perfil completo a partir do Room usando `activeUid` do DataStore
+     * (com fallback para `firebaseAuth.currentUser?.uid`), evitando leituras de rede na UI.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeCurrentUserProfile(): Flow<UserProfile?> =
         preferencesDataStore.activeUid.flatMapLatest { activeUid ->
@@ -123,6 +142,14 @@ class AuthRepositoryImpl @Inject constructor(
         workoutDao.getPendingSyncCount()
     }
 
+    /**
+     * Resolve o estado inicial da sessão no cold start seguindo a política offline-first:
+     * 1. Sem `firebaseUser`: limpa `activeUid` e retorna [AuthSessionResult.Unauthenticated].
+     * 2. Com `localProfile` completo no Room: autentica imediatamente offline e sinaliza se há
+     *    treino interrompido (`RECORDING`/`PAUSED`) para recuperação.
+     * 3. Com `localProfile` incompleto (ou ausente): consulta `users/{uid}` no Firestore caso
+     *    haja rede; se não existir documento remoto, cria sessão local inicial para onboarding.
+     */
     override suspend fun resolveSession(): AuthSessionResult = withContext(dispatchers.io) {
         val firebaseUser = firebaseAuth.currentUser
         if (firebaseUser == null) {
@@ -180,6 +207,13 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Autentica no [FirebaseAuth] com o `idToken` do Google e verifica `users/{uid}` no Firestore.
+     *
+     * Caso o login no FirebaseAuth suceda mas a leitura inicial no Firestore falhe ou seja
+     * cancelada, [rollbackPartialSignIn] desfaz a sessão parcial para não deixar usuário preso
+     * sem perfil carregado.
+     */
     override suspend fun signInWithGoogleIdToken(
         idToken: String,
         onRestoringExistingAccount: () -> Unit
@@ -289,6 +323,16 @@ class AuthRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * Conclui o onboarding reservando atomicamente o `@username` e criando/atualizando o perfil.
+     *
+     * Executa uma transação no Firestore antes de persistir no Room:
+     * - Lê `usernames/{normalizedUsername}`; se já pertencer a outro `uid`, aborta com
+     *   [UsernameAlreadyTakenException].
+     * - Grava `usernames/{normalizedUsername}` (se novo) e `users/{uid}` na mesma transação.
+     * - Só após confirmação remota persiste `user_profile` + `modality_progress` no Room e
+     *   define `activeUid` no DataStore.
+     */
     override suspend fun completeOnboarding(
         displayName: String,
         username: String,
@@ -417,6 +461,10 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Encerra a sessão completa em ordem segura: cancela workers pendentes no WorkManager,
+     * limpa estado do Credential Manager, faz sign-out no FirebaseAuth e apaga tabelas/chaves locais.
+     */
     override suspend fun signOut() = withContext(dispatchers.io) {
         runCatching { WorkManager.getInstance(appContext).cancelAllWork() }
         googleAuthClient.clearCredentialState()
@@ -431,6 +479,10 @@ class AuthRepositoryImpl @Inject constructor(
         runCatching { preferencesDataStore.setActiveUid(null) }
     }
 
+    /**
+     * Evita vazamento de dados entre contas no mesmo aparelho: limpa o Room se o `uid` recém
+     * autenticado divergir do `activeUid` salvo no DataStore ou de qualquer perfil em `user_profile`.
+     */
     private suspend fun clearRoomIfDifferentUser(incomingUid: String) {
         val previousActiveUid = preferencesDataStore.getActiveUid()
         val storedRoomUid = userDao.getAnyStoredUid()
@@ -473,6 +525,12 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Hidrata o Room com os dados remotos de um usuário existente.
+     *
+     * Perfil e modalidades são gravados de forma transacional; histórico mensal, últimos 50 treinos,
+     * amigos e grupos são restaurados de forma best-effort (não bloqueiam o login caso falhem).
+     */
     private suspend fun persistRemoteUserToRoom(
         uid: String,
         dto: UserProfileDto
@@ -559,7 +617,7 @@ class AuthRepositoryImpl @Inject constructor(
     private suspend fun restoreFriendsAndGroups(uid: String, cachedAt: Long): Boolean {
         var anySucceeded = false
 
-        // 1. Friends (hydrate in chunks of 30 due to Firestore whereIn limit)
+        // 1. Amigos: consulta em lotes de 30 devido ao limite de 30 itens do operador `whereIn` no Firestore.
         try {
             val friendLinksSnapshot = firestore.collection(USERS_COLLECTION)
                 .document(uid)
@@ -661,6 +719,7 @@ class AuthRepositoryImpl @Inject constructor(
     private fun normalizeUsername(raw: String): String =
         raw.trim().removePrefix("@").lowercase()
 
+    /** Traduz códigos técnicos do Firestore e falhas de rede em mensagens amigáveis em pt-BR. */
     private fun mapFirestoreErrorToPortuguese(error: FirebaseFirestoreException): String {
         val offlineByMessage = error.message?.contains("offline", ignoreCase = true) == true
         return when {

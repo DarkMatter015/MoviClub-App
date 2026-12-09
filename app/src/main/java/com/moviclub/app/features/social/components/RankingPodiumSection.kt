@@ -22,6 +22,7 @@ import com.moviclub.app.core.designsystem.components.UserAvatar
 import com.moviclub.app.core.domain.model.RankingEntry
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Seção de pódio do ranking exibindo os 3 primeiros colocados na ordem visual `#2`, `#1`, `#3`. */
 @Composable
 fun RankingPodiumSection(
     topEntries: List<RankingEntry>,

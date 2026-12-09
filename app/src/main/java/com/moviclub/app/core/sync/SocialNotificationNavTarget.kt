@@ -2,6 +2,10 @@ package com.moviclub.app.core.sync
 
 import android.content.Intent
 
+/**
+ * Destinos tipados de deep-link para notificações sociais, serializados como extras de [Intent]
+ * entre [LocalNotificationHelper] e `MainActivity`.
+ */
 sealed interface SocialNotificationNavTarget {
     data class Chat(
         val friendUid: String,

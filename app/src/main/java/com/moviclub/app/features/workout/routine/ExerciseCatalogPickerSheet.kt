@@ -67,6 +67,12 @@ import com.moviclub.app.core.domain.model.CatalogExercise
 import com.moviclub.app.core.domain.model.formatExerciseTag
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/**
+ * BottomSheet de seleção de exercícios do catálogo PT-BR (873 exercícios).
+ *
+ * Oferece busca textual, filtros combináveis por grupo muscular e equipamento, indicação visual
+ * de itens já presentes na ficha e diálogo de inspeção com imagens demonstrativas e execução.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseCatalogPickerSheet(
@@ -85,6 +91,7 @@ fun ExerciseCatalogPickerSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Abre expandido por padrão para facilitar a rolagem imediata pela lista extensa do catálogo.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var inspectedExercise by remember { mutableStateOf<CatalogExercise?>(null) }
 
@@ -395,6 +402,7 @@ private fun ExerciseCatalogRow(
     }
 }
 
+/** Miniatura do exercício com ícone de fallback exibido abaixo da imagem assíncrona enquanto carrega. */
 @Composable
 internal fun ExerciseThumbnail(
     imageUrl: String?,
@@ -442,6 +450,7 @@ private fun TagPill(text: String) {
     }
 }
 
+/** Modal com detalhes anatômicos, imagens demonstrativas e passos de execução do exercício. */
 @Composable
 private fun ExerciseDetailDialog(
     exercise: CatalogExercise,

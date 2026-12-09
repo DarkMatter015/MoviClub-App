@@ -2,6 +2,7 @@ package com.moviclub.app.core.theme
 
 import androidx.compose.ui.graphics.Color
 
+/** Paleta de tokens cromáticos base do Design System (modos Claro e Dark "NRC Night"). */
 internal val OffWhite = Color(0xFFFAFAFA)
 internal val PureWhite = Color(0xFFFFFFFF)
 internal val IceGray = Color(0xFFF1F5F9)

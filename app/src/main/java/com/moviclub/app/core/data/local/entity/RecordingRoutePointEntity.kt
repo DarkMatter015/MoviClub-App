@@ -6,6 +6,12 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * Tabela temporária de pontos GPS coletados durante uma gravação ativa de caminhada/corrida.
+ *
+ * Possui `ForeignKey` `CASCADE` para `workouts(id)` e é esvaziada assim que o treino é
+ * finalizado e os pontos são compactados em `WorkoutEntity.routePolyline`.
+ */
 @Entity(
     tableName = "recording_route_points",
     foreignKeys = [

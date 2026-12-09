@@ -54,6 +54,10 @@ data object SensorDiagnosticsRoute
 @Serializable
 data object AboutRoute
 
+/**
+ * Registra o grafo da aba Perfil e suas sub-rotas (edição de perfil, metas/preferências,
+ * diagnóstico de sensores e tela Sobre).
+ */
 fun NavGraphBuilder.profileGraph(
     navController: NavHostController,
     onNavigateToLogin: () -> Unit
@@ -108,6 +112,8 @@ fun ProfileRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // Guarda a ação que motivou o pedido de POST_NOTIFICATIONS no Android 13+ para
+    // executá-la automaticamente assim que o usuário conceder a permissão.
     var pendingNotificationAction by remember { mutableStateOf<ProfileAction?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -138,6 +144,7 @@ fun ProfileRoute(
     }
 
     val handleAction: (ProfileAction) -> Unit = { action ->
+        // No Android 13+, só persiste preferências de ativação de alerta após garantir permissão runtime.
         val needsNotificationPermission =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ((action is ProfileAction.ToggleStreakReminder && action.enabled) ||
@@ -244,6 +251,7 @@ private fun SensorDiagnosticsScreenRoute(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { refreshPermissions() }
 
+    // Atualiza o estado das permissões tanto na entrada quanto ao retornar das Configurações do Android.
     DisposableEffect(lifecycleOwner) {
         refreshPermissions()
         val observer = LifecycleEventObserver { _, event ->

@@ -45,11 +45,18 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Item selecionável exibido na barra suspensa de reações. */
 data class ReactionOption(
     val emoji: String,
     val contentDescription: String
 )
 
+/**
+ * Popup suspenso de reações no estilo WhatsApp com animação de entrada por escala/opacidade.
+ *
+ * Usa superfície plana (sem elevação de sombra) dentro de [Popup] para evitar artefatos visuais
+ * de recorte durante a transição de escala.
+ */
 @Composable
 fun WhatsAppReactionPopup(
     expanded: Boolean,
@@ -184,6 +191,10 @@ private fun WhatsAppReactionBarContent(
     }
 }
 
+/**
+ * Pílula compacta que resume os principais emojis reagidos e o total de interações,
+ * exibindo um botão discreto de adicionar reação quando vazia e [showEmptyPlaceholder] ativo.
+ */
 @Composable
 fun CompactReactionBadge(
     activeEmojis: List<String>,

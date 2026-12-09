@@ -6,6 +6,12 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * Tabela temporária de amostras de intensidade (acelerômetro) durante uma gravação ativa.
+ *
+ * Vinculada por `ForeignKey` `CASCADE` a `workouts(id)` para sobreviver a reinícios do processo
+ * e limpa após o fechamento do treino, quando a série é serializada em `intensitySamplesJson`.
+ */
 @Entity(
     tableName = "recording_intensity_samples",
     foreignKeys = [

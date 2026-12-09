@@ -8,6 +8,9 @@ import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.domain.model.Workout
 import java.time.LocalDate
 
+/**
+ * Estado consolidado exibido no ícone de nuvem da barra superior e no diálogo de sincronização.
+ */
 enum class HomeSyncDisplayStatus {
     SYNCED,
     SYNCING,
@@ -73,6 +76,9 @@ data class HomeUiState(
         get() = weeklyGoalTarget > 0 && weeklyCurrentProgress >= weeklyGoalTarget
 }
 
+/**
+ * Gera a lista padrão de 7 dias da semana (segunda a domingo) usada no estado inicial antes do Room emitir.
+ */
 fun defaultWeekDays(
     todayIndex: Int = LocalDate.now().dayOfWeek.value - 1
 ): List<WeekDayStatus> {

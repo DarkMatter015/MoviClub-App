@@ -31,6 +31,10 @@ fun NavGraphBuilder.homeGraph(
     }
 }
 
+/**
+ * Rota principal da Home que conecta os efeitos de navegação do [HomeViewModel]
+ * ao controlador de navegação superior usando `rememberUpdatedState`.
+ */
 @Composable
 fun HomeRoute(
     onStartWorkout: (Modality) -> Unit,

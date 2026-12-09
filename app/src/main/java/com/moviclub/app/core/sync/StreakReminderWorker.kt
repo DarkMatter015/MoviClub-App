@@ -16,6 +16,12 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
 
+/**
+ * Worker diário de lembrete de ofensiva e encerramento de temporada mensal.
+ *
+ * Opera 100% offline sobre [UserDao] + [UserPreferencesDataStore] e sempre reagenda o próximo
+ * disparo no bloco `finally` via [NotificationScheduler.scheduleNextDayReminder].
+ */
 @HiltWorker
 class StreakReminderWorker @AssistedInject constructor(
     @Assisted appContext: Context,

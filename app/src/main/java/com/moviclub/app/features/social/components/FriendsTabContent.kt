@@ -61,6 +61,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Conteúdo da aba Amigos com busca por `@username`, compartilhamento de convite,
+ * solicitações pendentes (aceitar/recusar) e lista de amigos com preview do chat e indicador de treino diário.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsTabContent(
@@ -120,6 +124,7 @@ fun FriendsTabContent(
                 }
             }
 
+            // Só exibe resultados de busca após atingir o mínimo de 2 caracteres aceito pelo repositório.
             if (searchQuery.trim().removePrefix("@").length >= 2) {
                 item(key = "search_results_header") {
                     Text(
@@ -382,6 +387,7 @@ private fun FriendRequestCard(
     }
 }
 
+/** Linha de amigo com badge de treino hoje, streak, preview da última mensagem e menu de remoção. */
 @Composable
 private fun FriendChatRow(
     friend: FriendSummary,

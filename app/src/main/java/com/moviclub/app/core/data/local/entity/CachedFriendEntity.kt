@@ -4,6 +4,12 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Cache local de leitura dos amigos do usuário (`cached_friends`).
+ *
+ * Hidratado a partir de `users/{uid}/friends` + `users/{friendUid}` no Firestore; `cached_at`
+ * registra o instante da última atualização remota para exibição offline imediata.
+ */
 @Entity(tableName = "cached_friends")
 data class CachedFriendEntity(
     @PrimaryKey

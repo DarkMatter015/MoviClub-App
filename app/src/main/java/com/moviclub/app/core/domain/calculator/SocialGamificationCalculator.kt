@@ -12,6 +12,10 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
+/**
+ * Regras puras de gamificação social: badges automáticos em posts de treino,
+ * resumo de progresso na liga mensal e geração determinística de IDs de chat 1-para-1.
+ */
 object SocialGamificationCalculator {
 
     private const val HIGH_SCORE_THRESHOLD = 250
@@ -19,6 +23,7 @@ object SocialGamificationCalculator {
     private const val DISTANCE_METERS_THRESHOLD = 5_000.0
     private const val STREAK_MILESTONE_DAYS = 5
 
+    /** Deriva as conquistas exibidas no card do feed com base nas métricas da sessão publicada. */
     fun computePostBadges(
         modality: Modality,
         activeDurationSec: Long,
@@ -46,6 +51,10 @@ object SocialGamificationCalculator {
         }
     }
 
+    /**
+     * Resume o avanço do usuário dentro da liga do mês atual, calcula pontos restantes para a
+     * próxima faixa, identifica o rival imediato acima no ranking e contabiliza dias até o reset mensal.
+     */
     fun computeLeagueProgress(
         currentPoints: Int,
         currentLeague: League,
@@ -55,6 +64,7 @@ object SocialGamificationCalculator {
         yearMonth: YearMonth = YearMonth.now()
     ): LeagueProgressSummary {
         val safePoints = currentPoints.coerceAtLeast(0)
+        // Mantém monotonicidade da liga dentro do mesmo mês mesmo se o perfil estiver ligeiramente à frente.
         val resolvedLeague = League.fromPoints(safePoints).let { computed ->
             if (computed.ordinal >= currentLeague.ordinal) computed else currentLeague
         }
@@ -98,6 +108,7 @@ object SocialGamificationCalculator {
             entries = entries
         )
 
+        // Inclui o dia de hoje na contagem (+1) para refletir dias restantes inteiros até a virada do mês.
         val daysLeft = ChronoUnit.DAYS.between(today, yearMonth.atEndOfMonth())
             .toInt()
             .coerceAtLeast(0) + 1
@@ -120,6 +131,7 @@ object SocialGamificationCalculator {
         )
     }
 
+    /** Gera um identificador único e simétrico de conversa entre dois UIDs ordenados lexicograficamente. */
     fun buildDeterministicChatId(uidA: String, uidB: String): String {
         val cleanA = uidA.trim()
         val cleanB = uidB.trim()

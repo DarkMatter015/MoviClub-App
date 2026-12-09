@@ -106,6 +106,11 @@ fun StartWorkoutHeroCard(
     }
 }
 
+/**
+ * Seleciona título e subtítulo contextuais do card herói priorizando, nesta ordem:
+ * meta concluída hoje, treino já feito no dia, último treino restante da meta, manutenção da ofensiva
+ * e incentivo inicial.
+ */
 fun buildHomeHeroCopy(state: HomeUiState): Pair<String, String> {
     val remaining = (state.weeklyGoalTarget - state.weeklyCurrentProgress).coerceAtLeast(0)
     val remainingTargetText = when {

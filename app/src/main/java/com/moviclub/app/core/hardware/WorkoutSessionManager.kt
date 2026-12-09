@@ -47,6 +47,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Snapshot imutável da sessão de treino em andamento exposto reativamente para UI,
+ * banner global e notificação em primeiro plano.
+ */
 @Immutable
 data class ActiveWorkoutSession(
     val workoutId: String,
@@ -73,6 +77,15 @@ data class ActiveWorkoutSession(
     val estimatedPoints: Int = 0
 )
 
+/**
+ * Orquestrador central da máquina de estados de um treino ativo (início, pausa, coleta de
+ * sensores, checkpoints no Room, finalização e descarte).
+ *
+ * Sincronia:
+ * - [sessionMutex] serializa transições de ciclo de vida ([startSession], [finishSession], [discardSession]).
+ * - [sampleLock] protege buffers mutáveis de alta frequência acessados pelo ticker de 1s e pelos
+ *   coletores de acelerômetro/GPS sem bloquear chamadas suspensas.
+ */
 @Singleton
 class WorkoutSessionManager @Inject constructor(
     private val accelerometerTracker: AccelerometerTracker,
@@ -108,6 +121,12 @@ class WorkoutSessionManager @Inject constructor(
     private var lastHasLocationPermission: Boolean = false
     private var lastHasActivityPermission: Boolean = false
 
+    /**
+     * Inicia uma nova sessão caso não haja outra ativa.
+     *
+     * Para [Modality.GYM] com [routineId], pré-carrega a ficha e preenche carga/reps anteriores
+     * (estilo Hevy). Persiste um checkpoint inicial antes de ligar os coletores de sensores.
+     */
     suspend fun startSession(
         modality: Modality,
         routineId: String? = null,
@@ -115,6 +134,7 @@ class WorkoutSessionManager @Inject constructor(
         hasActivityPermission: Boolean = true
     ) {
         sessionMutex.withLock {
+            // Garante sessão única ativa por vez no processo.
             if (_session.value != null) {
                 return
             }
@@ -194,6 +214,10 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    /**
+     * Reavalia permissões e disponibilidade de provedores durante uma sessão em andamento,
+     * reiniciando os jobs de passos/GPS se o usuário concedeu ou ativou o recurso no meio do treino.
+     */
     fun refreshTrackingPermissions(
         hasLocationPermission: Boolean,
         hasActivityPermission: Boolean
@@ -237,6 +261,7 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    /** Alterna entre gravação ativa e pausa, descartando amostras parciais da janela de 5s atual. */
     fun togglePause() {
         var updatedSession: ActiveWorkoutSession? = null
         _session.update { current ->
@@ -264,6 +289,7 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    /** Atualiza exercícios e séries de academia em tempo real, recalculando calorias e pontos estimados. */
     fun updateGymExercises(exercises: List<CompletedGymExercise>) {
         _session.update { current ->
             if (current == null) return@update null
@@ -302,6 +328,10 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    /**
+     * Encerra a sessão ativa, consolida amostras restantes e polyline da rota e delega ao
+     * repositório a validação mínima, cálculo definitivo de pontuação/ofensiva e persistência final.
+     */
     suspend fun finishSession(): Result<String> = sessionMutex.withLock {
         val snapshot = _session.value
             ?: return@withLock Result.failure(
@@ -311,6 +341,7 @@ class WorkoutSessionManager @Inject constructor(
         cancelTrackingJobs()
 
         val (finalSamples, finalAvgIntensity, finalMaxIntensity) = synchronized(sampleLock) {
+            // Se o treino durou menos de uma janela completa (5s), aproveita o resíduo acumulado.
             if (allIntensitySamples.isEmpty() && currentWindowSamples.isNotEmpty()) {
                 val tailAvg = currentWindowSamples.average().toFloat()
                 allIntensitySamples.add(tailAvg)
@@ -357,6 +388,7 @@ class WorkoutSessionManager @Inject constructor(
             resetInternalBuffers()
             Result.success(snapshot.workoutId)
         } else {
+            // Mantém o snapshot ativo em caso de falha para não perder dados do usuário.
             Result.failure(
                 result.exceptionOrNull()
                     ?: IllegalStateException("Não foi possível salvar o treino.")
@@ -364,6 +396,7 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    /** Cancela a sessão atual e remove os checkpoints/amostras temporárias do Room se ainda não sincronizado. */
     suspend fun discardSession() {
         sessionMutex.withLock {
             val snapshot = _session.value
@@ -391,6 +424,8 @@ class WorkoutSessionManager @Inject constructor(
     ) {
         cancelTrackingJobs()
 
+        // Ticker principal de 1 segundo: atualiza cronômetro, fecha janelas de intensidade a cada 5s,
+        // recalcula métricas estimadas e grava checkpoint completo no Room a cada 20s.
         tickerJob = scope.launch {
             while (isActive) {
                 delay(TICK_INTERVAL_MS)
@@ -556,6 +591,10 @@ class WorkoutSessionManager @Inject constructor(
         hasLocationPermission: Boolean
     ) {
         locationJob?.cancel()
+        // Coleta contínua de localização com filtros anti-ruído:
+        // 1) Descarta leituras com precisão pior que GPS_MAX_ACCURACY_METERS.
+        // 2) Descarta saltos irreais acima de GPS_MAX_SPEED_METERS_PER_SECOND (anti-teleporte).
+        // 3) Só acumula segmento e grava no Room quando o deslocamento >= MIN_RECORDED_SEGMENT_METERS.
         locationJob = scope.launch {
             locationTracker.observeLocation(hasLocationPermission).collect { reading ->
                 val current = _session.value ?: return@collect
@@ -665,6 +704,7 @@ class WorkoutSessionManager @Inject constructor(
         }
     }
 
+    // Persiste o estado parcial no Room (RECORDING/PAUSED) para permitir recuperação caso o app seja encerrado.
     private suspend fun persistCheckpoint(session: ActiveWorkoutSession) {
         if (activeUid.isBlank()) return
         val samplesSnapshot: List<Float>

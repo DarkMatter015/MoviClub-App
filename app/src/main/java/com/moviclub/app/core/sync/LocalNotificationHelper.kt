@@ -19,6 +19,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Centraliza a criação dos canais de notificação e a exibição de alertas locais do MoviClub
+ * (ofensiva, ligas, chat, reações no feed e pedidos de amizade).
+ *
+ * Verifica a permissão `POST_NOTIFICATIONS` no Android 13+ (API 33+) e embute alvos de
+ * navegação via [SocialNotificationNavTarget] para deep-link direto ao tocar na notificação.
+ */
 @Singleton
 class LocalNotificationHelper @Inject constructor(
     @param:ApplicationContext private val context: Context

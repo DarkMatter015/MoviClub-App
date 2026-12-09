@@ -31,6 +31,19 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/**
+ * Monitor em tempo real de eventos sociais baseado em `addSnapshotListener` do Firestore.
+ *
+ * Opera em complemento ao [SocialNotificationsWorker]:
+ * - **App em execução**: escuta `chats`, `posts` (do usuário) e `friend_requests` (`PENDING`)
+ *   enquanto houver `uid` autenticado e `notifySocialAlerts == true`.
+ * - **App fechado / background**: o [SocialNotificationsWorker] assume via polling periódico (15 min).
+ *
+ * Ambos compartilham as marcas d'água no [UserPreferencesDataStore] (`lastNotifiedChatAt`,
+ * `seenPostReactionsJson`, `lastNotifiedFriendReqAt`) protegidas aqui por [markersMutex] para
+ * evitar notificações duplicadas. Na primeira entrega de cada listener (`isInitial`), apenas
+ * semeia os marcadores sem disparar alertas retroativos.
+ */
 @Singleton
 class SocialNotificationMonitor @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
@@ -62,6 +75,10 @@ class SocialNotificationMonitor @Inject constructor(
         }
     }
 
+    /**
+     * Inicia a observação reativa (idempotente). Usa `combine` + `collectLatest` para anexar ou
+     * remover listeners automaticamente em troca de conta, logout ou alteração de preferência.
+     */
     fun start() {
         if (started) return
         synchronized(this) {
@@ -131,6 +148,7 @@ class SocialNotificationMonitor @Inject constructor(
                                     dto.lastMessageText.isNotBlank() &&
                                     msgAt > lastNotified
                                 ) {
+                                    // Suprime notificação caso o usuário já esteja com este chat aberto na tela.
                                     if (otherUid != activeChatFriendUid) {
                                         val (name, username) = resolveFriendIdentity(otherUid)
                                         localNotificationHelper.showChatMessageNotification(

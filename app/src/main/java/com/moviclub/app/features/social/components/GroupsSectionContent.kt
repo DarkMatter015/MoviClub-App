@@ -40,6 +40,10 @@ import com.moviclub.app.core.domain.model.GroupVisibility
 import com.moviclub.app.core.domain.model.SocialGroup
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/**
+ * Extensão de [LazyListScope] para a seção de Grupos dentro da aba Rankings:
+ * atalhos (`Criar Grupo` / `Entrar c/ Código`), lista `Meus Grupos` e busca de grupos públicos.
+ */
 fun LazyListScope.groupsSectionItems(
     myGroups: List<SocialGroup>,
     publicGroups: List<SocialGroup>,

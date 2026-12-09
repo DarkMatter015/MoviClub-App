@@ -4,6 +4,10 @@ import androidx.compose.runtime.Immutable
 import com.moviclub.app.core.domain.model.CatalogExercise
 import com.moviclub.app.core.domain.model.RoutineExerciseTemplate
 
+/**
+ * Estado do editor de fichas de academia, unificando campos da ficha (`name`, `notes`,
+ * `exercises`) e estado do seletor modal conectado ao catálogo PT-BR de exercícios.
+ */
 @Immutable
 data class GymRoutineEditorUiState(
     val routineId: String? = null,
@@ -24,6 +28,7 @@ data class GymRoutineEditorUiState(
     val nameError: String? = null
 )
 
+/** Ações de edição de ficha, configuração de séries/cargas e busca no catálogo de exercícios. */
 sealed interface GymRoutineEditorAction {
     data class UpdateName(val name: String) : GymRoutineEditorAction
     data class UpdateNotes(val notes: String) : GymRoutineEditorAction
@@ -41,6 +46,7 @@ sealed interface GymRoutineEditorAction {
     data object SaveRoutine : GymRoutineEditorAction
 }
 
+/** Efeitos únicos de conclusão de salvamento e exibição de mensagens de validação/erro. */
 sealed interface GymRoutineEditorEffect {
     data object RoutineSaved : GymRoutineEditorEffect
     data class ShowMessage(val message: String) : GymRoutineEditorEffect

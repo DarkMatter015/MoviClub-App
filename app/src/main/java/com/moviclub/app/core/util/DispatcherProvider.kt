@@ -4,6 +4,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
+/** Abstração injetável de CoroutineDispatchers para desacoplar hardware/repositórios em testes. */
 interface DispatcherProvider {
     val io: CoroutineDispatcher
     val default: CoroutineDispatcher

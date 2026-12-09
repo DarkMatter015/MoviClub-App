@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.home.HomeSyncDisplayStatus
 
+/**
+ * Cabeçalho da Home com saudação ao atleta, chip de ofensiva diária e botão de status de nuvem.
+ */
 @Composable
 fun HomeTopBar(
     firstName: String,
@@ -132,6 +135,9 @@ private fun StreakChip(
     }
 }
 
+/**
+ * Ícone clicável de status da sincronização com badge numérico para treinos pendentes/falhos.
+ */
 @Composable
 private fun SyncStatusButton(
     syncStatus: HomeSyncDisplayStatus,

@@ -1,5 +1,11 @@
 package com.moviclub.app.core.domain.model
 
+/**
+ * Ciclo de vida operacional de um treino no armazenamento local:
+ * - [RECORDING] / [PAUSED]: sessão ainda em andamento, sujeita a checkpoints e retomada após queda.
+ * - [COMPLETED]: encerrado e elegível para pontuação e sincronização.
+ * - [DISCARDED]: descartado pelo usuário antes de concluir.
+ */
 enum class WorkoutStatus {
     RECORDING,
     PAUSED,
@@ -12,6 +18,12 @@ enum class WorkoutStatus {
     }
 }
 
+/**
+ * Modelo principal de uma sessão de treino no domínio.
+ *
+ * Concentra telemetria de sensores, rota codificada em polyline, séries de musculação e
+ * metadados de sincronização offline-first com o Firestore.
+ */
 data class Workout(
     val id: String,
     val modality: Modality,
@@ -41,9 +53,11 @@ data class Workout(
     val caloriesKcal: Int = 0,
     val gymExercises: List<CompletedGymExercise> = emptyList()
 ) {
+    // Pontuação efetiva da sessão somando pontos base da atividade e eventual bônus de meta semanal.
     val totalAwardedPoints: Int
         get() = points + weeklyBonusAwarded
 
+    // Treinos já confirmados no Firestore são tratados como imutáveis para manter integridade de rankings.
     val canEditOrDelete: Boolean
         get() = syncStatus != SyncStatus.SYNCED
 

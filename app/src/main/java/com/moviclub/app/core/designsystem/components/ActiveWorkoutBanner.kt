@@ -30,6 +30,10 @@ import com.moviclub.app.core.hardware.ActiveWorkoutSession
 import com.moviclub.app.core.theme.MoviClubTheme
 import java.util.Locale
 
+/**
+ * Banner flutuante persistente exibido acima das telas principais quando há um treino ativo em
+ * segundo plano, permitindo acompanhar tempo/pontos ao vivo e retornar rapidamente à gravação.
+ */
 @Composable
 fun ActiveWorkoutBanner(
     session: ActiveWorkoutSession,

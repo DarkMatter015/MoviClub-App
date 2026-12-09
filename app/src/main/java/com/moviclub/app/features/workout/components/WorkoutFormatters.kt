@@ -42,12 +42,17 @@ internal fun formatPaceMinPerKm(paceSecPerKm: Int?): String {
     return String.format(Locale.US, "%d:%02d", min, sec)
 }
 
+/**
+ * Calcula o pace médio em seg/km com corte mínimo de 50 m para evitar distorções por ruído de GPS
+ * e clamp entre 1:00/km e 60:00/km.
+ */
 internal fun computePaceSecPerKm(activeDurationSec: Long, distanceMeters: Double): Int? {
     if (activeDurationSec <= 0L || distanceMeters < 50.0) return null
     val km = distanceMeters / 1000.0
     return (activeDurationSec / km).toInt().coerceIn(60, 3600)
 }
 
+/** Retorna cadência em passos/min, omitindo valores instáveis nos primeiros 10 segundos. */
 internal fun formatCadence(steps: Int, activeDurationSec: Long): String {
     if (activeDurationSec < 10L || steps <= 0) return "—"
     val spm = ((steps * 60.0) / activeDurationSec).roundToInt().coerceAtLeast(0)
@@ -60,6 +65,10 @@ internal fun formatAverageSpeedKmh(activeDurationSec: Long, distanceMeters: Doub
     return String.format(PtBr, "%.1f", speedKmh.coerceAtLeast(0.0))
 }
 
+/**
+ * Conta exercícios efetivamente realizados: prioriza os com ao menos 1 série concluída e usa
+ * carga > 0 kg como fallback caso o usuário não tenha marcado os checkboxes.
+ */
 internal fun countPerformedExercises(exercises: List<CompletedGymExercise>): Int {
     val completed = exercises.count { it.completedSetsCount > 0 }
     return if (completed > 0) {

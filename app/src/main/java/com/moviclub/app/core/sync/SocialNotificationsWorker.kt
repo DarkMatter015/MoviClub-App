@@ -19,6 +19,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Worker periódico do WorkManager (intervalo de 15 min, com rede conectada) que garante
+ * notificações sociais mesmo quando o processo do app foi encerrado e os listeners em tempo
+ * real do [SocialNotificationMonitor] não estão ativos.
+ *
+ * Consulta por polling (`get().await()`) as mesmas coleções (`chats`, `posts`, `friend_requests`)
+ * e compartilha as mesmas marcas d'água no [UserPreferencesDataStore] para evitar alertas repetidos.
+ */
 @HiltWorker
 class SocialNotificationsWorker @AssistedInject constructor(
     @Assisted appContext: Context,

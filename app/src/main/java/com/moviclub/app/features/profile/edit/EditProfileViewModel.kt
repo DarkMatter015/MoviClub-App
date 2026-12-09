@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel de edição do perfil público do atleta.
+ * Permite alterar apenas o nome de exibição (`displayName`), mantendo `@username` e foto Google imutáveis.
+ */
 @HiltViewModel
 class EditProfileViewModel @Inject constructor(
     private val userRepository: UserRepository
@@ -39,6 +43,8 @@ class EditProfileViewModel @Inject constructor(
 
     private fun loadCurrentProfile() {
         viewModelScope.launch {
+            // Snapshot único (`firstOrNull`) evita sobrescrever o que o usuário já começou a digitar
+            // caso o perfil receba alguma atualização em segundo plano.
             val profile = userRepository.observeCurrentUserProfile().firstOrNull()
             if (profile != null) {
                 val cleanDisplayName = profile.displayName.trim()

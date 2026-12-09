@@ -13,6 +13,7 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+/** Preferências locais do usuário persistidas no DataStore (tema, sensores e notificações). */
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val sensorSensitivity: SensorSensitivity = SensorSensitivity.STANDARD,

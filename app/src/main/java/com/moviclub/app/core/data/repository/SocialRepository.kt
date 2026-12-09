@@ -52,6 +52,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Contrato central da camada social para Rankings/Histórico Mensal, Grupos e Amizades.
+ *
+ * Centraliza operações de leitura reativa via Room e sincronização/mutação no Firestore.
+ */
 interface SocialRepository {
     fun observeRanking(scopeKey: String): Flow<List<RankingEntry>>
     suspend fun refreshRanking(scope: RankingScope, monthKey: String, userLeague: League): Result<Unit>
@@ -95,6 +100,13 @@ class SocialRepositoryImpl @Inject constructor(
     override fun observeRanking(scopeKey: String): Flow<List<RankingEntry>> =
         socialCacheDao.observeRanking(scopeKey).map { list -> list.map { it.toDomain() } }
 
+    /**
+     * Atualiza o cache local do ranking mensal para [scope] (`GLOBAL`, `MY_LEAGUE` ou `FRIENDS`).
+     *
+     * Para `FRIENDS`, divide os UIDs em blocos de 30 (`WHERE_IN_LIMIT`) devido à restrição do `whereIn`
+     * no Firestore. Caso o usuário ainda não possua entrada remota no mês, injeta um registro a partir
+     * do perfil local para exibir sua posição estimada antes de ordenar e salvar no Room.
+     */
     override suspend fun refreshRanking(
         scope: RankingScope,
         monthKey: String,
@@ -145,6 +157,7 @@ class SocialRepositoryImpl @Inject constructor(
                 RankingScope.FRIENDS -> {
                     val friendUids = fetchFriendUids(uid)
                     val targetUids = (friendUids + uid).distinct()
+                    // Firestore limita cláusulas whereIn a 30 valores por consulta.
                     targetUids.chunked(WHERE_IN_LIMIT).flatMap { chunk ->
                         entriesCollection
                             .whereIn(FieldPath.documentId(), chunk)
@@ -162,6 +175,7 @@ class SocialRepositoryImpl @Inject constructor(
 
             val mergedByUid = dtos.associateBy { it.uid }.toMutableMap()
             val localProfile = userDao.getProfile(uid)
+            // Garante que o usuário apareça no ranking mesmo antes da primeira sincronização remota no mês.
             if (uid !in mergedByUid && localProfile != null) {
                 val monthPoints = if (localProfile.currentMonthKey == monthKey) {
                     localProfile.currentMonthPoints
@@ -221,6 +235,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Busca o histórico de ciclos mensais encerrados do usuário e calcula sua posição global
+     * via agregação `count()` no servidor para cada mês encontrado.
+     */
     override suspend fun refreshMonthlyHistory(): Result<Unit> = withContext(dispatchers.io) {
         val uid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -257,6 +275,10 @@ class SocialRepositoryImpl @Inject constructor(
     override fun observeMyGroups(): Flow<List<SocialGroup>> =
         socialCacheDao.observeMyGroups().map { list -> list.map { it.toDomain() } }
 
+    /**
+     * Atualiza no Room a lista de grupos em que o usuário participa (`memberUids array-contains uid`),
+     * consultando também sua posição no ranking do mês corrente em cada grupo.
+     */
     override suspend fun refreshMyGroups(): Result<Unit> = withContext(dispatchers.io) {
         val uid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -295,6 +317,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Pesquisa grupos públicos por prefixo em `nameLowercase` (ou top 30 por membros se vazio),
+     * filtrando fora os grupos dos quais o usuário já é membro.
+     */
     override suspend fun searchPublicGroups(query: String): Result<List<SocialGroup>> =
         withContext(dispatchers.io) {
             val uid = firebaseAuth.currentUser?.uid
@@ -338,6 +364,14 @@ class SocialRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * Cria um grupo público ou privado com código de convite único de 6 caracteres.
+     *
+     * Executa escrita em duas etapas por segurança das Firestore Rules: primeiro grava
+     * `groups/{groupId}` e `group_invite_codes/{inviteCode}` em batch; somente depois cria
+     * a entrada inicial no ranking mensal do grupo, garantindo que a regra de subcoleção já
+     * enxergue o documento pai e `ownerUid == uid`.
+     */
     override suspend fun createGroup(
         name: String,
         description: String,
@@ -397,11 +431,13 @@ class SocialRepositoryImpl @Inject constructor(
                 updatedAt = now
             )
 
+            // Etapa 1: cria o documento do grupo e reserva o código de convite atomicamente.
             val batch = firestore.batch()
             batch.set(firestore.collection(GROUPS_COLLECTION).document(groupId), groupDto)
             batch.set(firestore.collection(GROUP_INVITE_CODES_COLLECTION).document(inviteCode), codeDto)
             batch.commit().await()
 
+            // Etapa 2: cria a entrada inicial no ranking somente após o grupo existir para as regras do Firestore.
             firestore.collection(GROUPS_COLLECTION)
                 .document(groupId)
                 .collection(RANKINGS_SUBCOLLECTION)
@@ -437,6 +473,9 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Resolve o código de convite de 6 caracteres em `group_invite_codes` e ingressa no grupo.
+     */
     override suspend fun joinGroupByCode(code: String): Result<SocialGroup> =
         withContext(dispatchers.io) {
             val uid = firebaseAuth.currentUser?.uid
@@ -486,6 +525,7 @@ class SocialRepositoryImpl @Inject constructor(
             joinGroupInternal(groupId, uid)
         }
 
+    /** Carrega os metadados do grupo e o ranking do ciclo [monthKey] diretamente do Firestore. */
     override suspend fun getGroupDetail(groupId: String, monthKey: String): Result<GroupDetail> =
         withContext(dispatchers.io) {
             val uid = firebaseAuth.currentUser?.uid
@@ -536,6 +576,7 @@ class SocialRepositoryImpl @Inject constructor(
             }
         }
 
+    /** Atualiza nome, `nameLowercase` e descrição do grupo (exclusivo do dono nas regras) e recarrega o cache. */
     override suspend fun updateGroup(
         groupId: String,
         name: String,
@@ -572,6 +613,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Remove o usuário do grupo de forma transacional (`memberUids` e decremento seguro de `membersCount`)
+     * e apaga o grupo do cache local.
+     */
     override suspend fun leaveGroup(groupId: String): Result<Unit> = withContext(dispatchers.io) {
         val uid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -605,6 +650,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Encerra permanentemente o grupo removendo em lote seu documento e o índice em `group_invite_codes`,
+     * além de limpar o cache local.
+     */
     override suspend fun deleteGroup(groupId: String): Result<Unit> = withContext(dispatchers.io) {
         if (!networkMonitor.isCurrentlyOnline()) {
             return@withContext Result.failure(
@@ -630,6 +679,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Combina a lista de amigos em cache com os previews de chat em tempo real,
+     * priorizando na ordenação conversas mais recentes e depois ordem alfabética.
+     */
     override fun observeFriends(
         chatPreviews: Flow<Map<String, Pair<String, Long>>>
     ): Flow<List<FriendSummary>> =
@@ -649,6 +702,7 @@ class SocialRepositoryImpl @Inject constructor(
             )
         }
 
+    /** Escuta em tempo real solicitações de amizade recebidas com status `PENDING`. */
     override fun observeIncomingFriendRequests(): Flow<List<FriendRequestItem>> {
         val uid = firebaseAuth.currentUser?.uid ?: return flowOf(emptyList())
         return callbackFlow {
@@ -670,6 +724,9 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Sincroniza os perfis dos amigos em blocos de 30 (`whereIn` por documentId) e substitui o cache Room.
+     */
     override suspend fun refreshFriends(): Result<Unit> = withContext(dispatchers.io) {
         val uid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -708,6 +765,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Busca usuários por prefixo de `@username` e cruza com amizades e solicitações pendentes
+     * (enviadas e recebidas) para resolver o [RelationshipState] de cada resultado.
+     */
     override suspend fun searchUsersByUsername(query: String): Result<List<UserSearchResult>> =
         withContext(dispatchers.io) {
             val uid = firebaseAuth.currentUser?.uid
@@ -783,6 +844,9 @@ class SocialRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * Envia solicitação de amizade usando ID determinístico (`{fromUid}_{toUid}`) para evitar duplicatas.
+     */
     override suspend fun sendFriendRequest(targetUid: String): Result<Unit> =
         withContext(dispatchers.io) {
             val currentUser = firebaseAuth.currentUser
@@ -827,6 +891,12 @@ class SocialRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * Responde a uma solicitação (`ACCEPTED` ou `DECLINED`) em batch atômico.
+     *
+     * Quando aceita, grava o vínculo bidirecional na subcoleção `friends` de ambos os usuários
+     * e atualiza o cache local de amigos.
+     */
     override suspend fun respondToFriendRequest(requestId: String, accept: Boolean): Result<Unit> =
         withContext(dispatchers.io) {
             val uid = firebaseAuth.currentUser?.uid
@@ -872,6 +942,7 @@ class SocialRepositoryImpl @Inject constructor(
             }
         }
 
+    /** Remove o vínculo de amizade bidirecionalmente em batch no Firestore e atualiza o cache local. */
     override suspend fun removeFriend(friendUid: String): Result<Unit> = withContext(dispatchers.io) {
         val uid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Sessão expirada."))
@@ -900,6 +971,10 @@ class SocialRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Executa o ingresso transacional no grupo (`memberUids` + `membersCount`), cria a entrada inicial
+     * com 0 pontos no ranking do mês caso ainda não exista e atualiza o cache Room.
+     */
     private suspend fun joinGroupInternal(groupId: String, uid: String): Result<SocialGroup> {
         val currentUser = firebaseAuth.currentUser
         val profile = userDao.getProfile(uid)
@@ -975,6 +1050,7 @@ class SocialRepositoryImpl @Inject constructor(
         }.getOrElse { emptySet() }
     }
 
+    /** Calcula a posição do usuário no grupo usando agregação `count()` no servidor (`points > myPoints`). */
     private suspend fun fetchGroupUserRank(groupId: String, monthKey: String, uid: String): Int? {
         return runCatching {
             val entriesCollection = firestore.collection(GROUPS_COLLECTION)
@@ -1009,6 +1085,7 @@ class SocialRepositoryImpl @Inject constructor(
         }.getOrNull()
     }
 
+    /** Gera código alfanumérico de 6 caracteres sem caracteres ambíguos, checando colisões no Firestore. */
     private suspend fun allocateUniqueInviteCode(): String {
         repeat(8) {
             val candidate = buildString(6) {

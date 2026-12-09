@@ -28,6 +28,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+/**
+ * Registro central de bindings (`@Binds`) para repositórios de dados, conectividade,
+ * agendadores do WorkManager e provedor de dispatchers no escopo [SingletonComponent].
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {

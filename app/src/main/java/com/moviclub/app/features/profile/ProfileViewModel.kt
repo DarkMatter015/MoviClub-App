@@ -24,6 +24,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel principal da aba Perfil.
+ *
+ * Centraliza preferências locais (tema, notificações e reagendamento no WorkManager via
+ * [NotificationScheduler]), alternância de visibilidade no Ranking Global e o fluxo seguro
+ * de sign-out com verificação de treinos pendentes de sincronização.
+ *
+ * O construtor `internal` recebe lambdas para facilitar testes unitários sem depender
+ * diretamente de `DataStore` e `WorkManager`.
+ */
 @HiltViewModel
 class ProfileViewModel internal constructor(
     private val authRepository: AuthRepository,
@@ -138,6 +148,8 @@ class ProfileViewModel internal constructor(
         }
         viewModelScope.launch {
             userRepository.setNotifyStreakReminder(enabled)
+            // Lê o snapshot consolidado após persistir no DataStore para reagendar o WorkManager
+            // com as flags atuais de lembrete diário e alertas de ranking.
             val prefs = userRepository.observeUserPreferences().first()
             notificationScheduler.syncDailyReminderSchedule(
                 streakReminderEnabled = prefs.notifyStreakReminder,
@@ -197,6 +209,7 @@ class ProfileViewModel internal constructor(
     }
 
     private fun updateGlobalRankingVisibility(isPublic: Boolean) {
+        // Evita múltiplas chamadas concorrentes ao toggle enquanto a atualização remota está em curso.
         if (localState.value.isUpdatingPrivacy) return
         viewModelScope.launch {
             localState.update { it.copy(isUpdatingPrivacy = true) }
@@ -226,6 +239,7 @@ class ProfileViewModel internal constructor(
     private fun openSignOutConfirmation() {
         if (localState.value.isSigningOut) return
         viewModelScope.launch {
+            // Consulta o Room no instante do clique para alertar se há treinos locais ainda não enviados.
             val pendingCount = authRepository.getPendingSyncCount()
             localState.update {
                 it.copy(
@@ -265,6 +279,7 @@ class ProfileViewModel internal constructor(
         viewModelScope.launch {
             localState.update { it.copy(isSigningOut = true) }
             authRepository.signOut()
+            // Reseta o estado transitório local antes de navegar para evitar reabrir o diálogo se voltar.
             localState.update { ProfileLocalState() }
             _effects.send(ProfileEffect.NavigateToLogin)
         }

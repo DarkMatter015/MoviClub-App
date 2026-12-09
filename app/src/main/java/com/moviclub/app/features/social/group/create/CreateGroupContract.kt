@@ -2,6 +2,7 @@ package com.moviclub.app.features.social.group.create
 
 import com.moviclub.app.core.domain.model.GroupVisibility
 
+/** Estado, ações e efeitos da tela de criação de grupo (público ou privado). */
 data class CreateGroupUiState(
     val isOnline: Boolean = true,
     val name: String = "",

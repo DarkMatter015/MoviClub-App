@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel de metas semanais e preferências de gravação de treino (vibração tátil e manter tela ligada).
+ * Persiste mudanças de meta no repositório (local + nuvem) e preferências de hardware no DataStore.
+ */
 @HiltViewModel
 class WorkoutPreferencesViewModel @Inject constructor(
     private val userRepository: UserRepository
@@ -65,6 +69,8 @@ class WorkoutPreferencesViewModel @Inject constructor(
         val current = uiState.value
         if (current.weeklyGoalType == type) return
 
+        // Ao trocar o tipo de meta, preserva o alvo apenas se ele também existir nos presets do novo tipo;
+        // caso contrário aplica o valor padrão recomendado.
         val presets = presetsFor(type)
         val nextTarget = if (current.weeklyGoalTarget in presets) {
             current.weeklyGoalTarget

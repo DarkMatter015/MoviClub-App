@@ -52,12 +52,20 @@ data object LoginRoute
 @Serializable
 data object OnboardingRoute
 
+/**
+ * Ponto de entrada Hilt para recuperar [GoogleAuthClient] dentro de Composables de rota
+ * sem acoplá-lo diretamente ao ciclo de vida do [LoginViewModel] (já que a API do Credential
+ * Manager exige um contexto de `Activity` para exibir o seletor de contas do sistema).
+ */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface GoogleAuthEntryPoint {
     fun googleAuthClient(): GoogleAuthClient
 }
 
+/**
+ * Registra o subgrafo de autenticação (Splash -> Login -> Onboarding) no `NavHost` principal.
+ */
 fun NavGraphBuilder.authGraph(
     onNavigateToLogin: () -> Unit,
     onNavigateToHome: () -> Unit,
@@ -130,6 +138,8 @@ private fun LoginScreenRoute(
     LaunchedEffect(viewModel, activityContext) {
         viewModel.effects.collect { effect ->
             when (effect) {
+                // Credential Manager precisa de uma Activity no foreground; rodamos fora do ViewModel
+                // e devolvemos apenas o ID token ou o desfecho (cancelamento/erro) via Action.
                 LoginEffect.LaunchGoogleCredentialRequest -> {
                     launch {
                         try {
@@ -154,6 +164,8 @@ private fun LoginScreenRoute(
                                 }
                             }
                         } catch (e: CancellationException) {
+                            // Se a composição sair de cena durante o bottom sheet do Google, garante que
+                            // o botão de login não fique preso em loading antes de propagar o cancelamento.
                             viewModel.onAction(LoginAction.GoogleCredentialRequestAborted)
                             throw e
                         }
@@ -196,10 +208,14 @@ private fun OnboardingScreenRoute(
         viewModel.onAction(OnboardingAction.PermissionFlowFinished)
     }
 
+    // Mantém o estado das permissões sincronizado caso o usuário já tenha concedido antes
+    // ou volte da tela de configurações do sistema.
     LaunchedEffect(context) {
         viewModel.onAction(OnboardingAction.PermissionsUpdated(context.readPermissionStatus()))
     }
 
+    // Intercepta o botão voltar do sistema para navegar entre as etapas do onboarding
+    // em vez de sair do fluxo, bloqueando apenas durante o envio final.
     BackHandler(enabled = uiState.currentStep != OnboardingStep.IDENTITY && !uiState.isSubmitting) {
         viewModel.onAction(OnboardingAction.PreviousStepClicked)
     }
@@ -211,6 +227,7 @@ private fun OnboardingScreenRoute(
                     val missingPermissions = onboardingRuntimePermissions()
                         .filterNot { context.isPermissionGranted(it) }
                     if (missingPermissions.isEmpty()) {
+                        // Todas as permissões já estão ativas: evita abrir o prompt e finaliza direto.
                         viewModel.onAction(
                             OnboardingAction.PermissionsUpdated(context.readPermissionStatus())
                         )
@@ -264,6 +281,10 @@ private fun Context.readPermissionStatus(): PermissionStatus {
 private fun Context.isPermissionGranted(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
+/**
+ * Desembrulha `ContextWrapper` (ex.: contextos do Hilt/Theme) até alcançar a `Activity` real
+ * exigida pelo Credential Manager.
+ */
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()

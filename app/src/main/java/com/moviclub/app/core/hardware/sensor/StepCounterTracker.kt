@@ -17,17 +17,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.transform
 
+/** Estratégia ativa de detecção de passos conforme hardware e permissão concedida. */
 enum class StepDetectorSource {
     HARDWARE_STEP_DETECTOR,
     ACCELEROMETER_PEAK_FALLBACK,
     UNAVAILABLE
 }
 
+/** Evento unitário emitido a cada passo detectado. */
 data class StepEvent(
     val source: StepDetectorSource,
     val timestampMillis: Long = System.currentTimeMillis()
 )
 
+/** Abstração reativa de contagem de passos com suporte a ajuste dinâmico de sensibilidade. */
 interface StepCounterTracker {
     fun activeSource(hasActivityRecognitionPermission: Boolean): StepDetectorSource
     fun observeSteps(
@@ -36,6 +39,12 @@ interface StepCounterTracker {
     ): Flow<StepEvent>
 }
 
+/**
+ * Detector híbrido de passos:
+ * 1) Usa [Sensor.TYPE_STEP_DETECTOR] em hardware quando disponível e com permissão `ACTIVITY_RECOGNITION`.
+ * 2) Caso contrário, faz fallback para detecção de picos na magnitude do [AccelerometerTracker],
+ *    utilizando histerese e intervalo mínimo entre passos para evitar contagem dupla por oscilação.
+ */
 @Singleton
 class AndroidStepCounterTracker @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -95,6 +104,8 @@ class AndroidStepCounterTracker @Inject constructor(
         }
     }
 
+    // Máquina de estado simples com histerese: após um pico acima de `threshold`, o sinal precisa
+    // cair abaixo de `valleyThreshold` antes de rearmar a detecção de um novo passo.
     private fun observeFallbackPeakSteps(sensitivity: Flow<SensorSensitivity>): Flow<StepEvent> {
         var lastPeakMillis = 0L
         var peakArmed = true

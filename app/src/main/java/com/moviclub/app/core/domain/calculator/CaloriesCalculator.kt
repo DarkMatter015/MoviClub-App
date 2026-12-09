@@ -9,8 +9,16 @@ import kotlin.math.roundToInt
  */
 object CaloriesCalculator {
 
+    // Peso padrão adotado como referência para estimativa metabólica quando não há peso cadastrado.
     private const val REFERENCE_ATHLETE_WEIGHT_KG = 72.0
 
+    /**
+     * Calcula o gasto calórico estimado em kcal para uma sessão.
+     *
+     * Para [Modality.WALKING] e [Modality.RUNNING], ajusta o MET pela velocidade média e aplica
+     * um bônus proporcional à distância na corrida. Para [Modality.GYM], combina gasto basal por
+     * tempo com volume de séries concluídas e carga movimentada.
+     */
     fun estimate(
         modality: Modality,
         activeDurationSec: Long,
@@ -49,6 +57,7 @@ object CaloriesCalculator {
             }
 
             Modality.GYM -> {
+                // Combina taxa basal de musculação (5 METs) com esforço mecânico das séries e carga total.
                 val baseTimeKcal = 5.0 * REFERENCE_ATHLETE_WEIGHT_KG * hours
                 val setBonusKcal = completedGymSets.coerceAtLeast(0) * 1.8
                 val volumeBonusKcal = totalGymVolumeKg.coerceAtLeast(0.0) * 0.002

@@ -1,5 +1,6 @@
 package com.moviclub.app.core.domain.model
 
+/** Perfil consolidado do atleta usado na Home, Perfil, Ranking e cálculo de metas/ligas. */
 data class UserProfile(
     val uid: String,
     val displayName: String,
@@ -22,6 +23,7 @@ data class UserProfile(
     val isPublicOnGlobalRanking: Boolean,
     val createdAt: Long
 ) {
+    // O preenchimento do @username no onboarding é o critério canônico de cadastro completo.
     val isOnboardingCompleted: Boolean
         get() = username.isNotBlank()
 }

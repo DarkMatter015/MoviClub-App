@@ -2,6 +2,11 @@ package com.moviclub.app.core.domain.model
 
 import com.moviclub.app.core.domain.GameRules
 
+/**
+ * Ligas competitivas mensais ordenadas por faixa de pontuação em [GameRules].
+ *
+ * A pontuação mensal é reiniciada a cada mês, mantendo o histórico consolidado por `monthKey`.
+ */
 enum class League(
     val displayName: String,
     val minPoints: Int,

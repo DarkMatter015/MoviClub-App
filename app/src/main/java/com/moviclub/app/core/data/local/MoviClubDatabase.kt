@@ -19,6 +19,16 @@ import com.moviclub.app.core.data.local.entity.RecordingRoutePointEntity
 import com.moviclub.app.core.data.local.entity.UserProfileEntity
 import com.moviclub.app.core.data.local.entity.WorkoutEntity
 
+/**
+ * Banco de dados Room central do aplicativo (`moviclub.db`, versão 5).
+ *
+ * Atua como Single Source of Truth (SSOT) local em duas camadas conceituais:
+ * 1. **Domínio offline-first autoritativo**: `user_profile`, `modality_progress`, `monthly_history`,
+ *    `workouts`, `recording_route_points`, `recording_intensity_samples` e `gym_routines`.
+ *    Escritas acontecem primeiro aqui e são enviadas ao Firestore pelo [SyncWorkoutWorker].
+ * 2. **Cache de leitura social**: tabelas `cached_*` (`friends`, `groups`, `rankings`, `feed_posts`,
+ *    `chat_messages`), populadas sob demanda a partir do Firestore para navegação offline/instantânea.
+ */
 @Database(
     entities = [
         UserProfileEntity::class,

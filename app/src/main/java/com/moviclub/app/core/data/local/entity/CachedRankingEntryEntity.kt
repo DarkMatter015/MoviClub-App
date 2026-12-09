@@ -3,6 +3,10 @@ package com.moviclub.app.core.data.local.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 
+/**
+ * Cache local de entradas de ranking (`cached_rankings`) particionado por `scope_key`
+ * (ex.: global, liga, amigos ou grupo específico em um `monthKey`).
+ */
 @Entity(
     tableName = "cached_rankings",
     primaryKeys = ["scope_key", "uid"]

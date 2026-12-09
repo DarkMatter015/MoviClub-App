@@ -28,6 +28,7 @@ import com.moviclub.app.core.domain.model.formatExerciseTag
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.workout.routine.ExerciseThumbnail
 
+/** Lista de exercícios executados exibida no resumo e detalhe de treinos de academia. */
 @Composable
 fun CompletedGymExercisesSection(
     exercises: List<CompletedGymExercise>,
@@ -56,6 +57,7 @@ private fun CompletedGymExerciseCard(
     exercise: CompletedGymExercise,
     modifier: Modifier = Modifier
 ) {
+    // Exibe apenas séries concluídas; se o usuário não marcou nenhuma, mostra todas para não perder o registro.
     val completedSets = exercise.sets.filter { it.isCompleted }
     val displaySets = completedSets.ifEmpty { exercise.sets }
 

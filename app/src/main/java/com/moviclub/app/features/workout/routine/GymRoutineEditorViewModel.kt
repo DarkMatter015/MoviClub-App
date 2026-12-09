@@ -18,6 +18,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel do editor de fichas de academia estilo Hevy.
+ *
+ * Suporta criação (`routineId == null`) e edição de fichas existentes, carregando filtros e
+ * resultados do catálogo JSON em PT-BR (873 exercícios) via [ExerciseCatalogRepository] e
+ * persistindo a ficha no [WorkoutRepository].
+ */
 @HiltViewModel
 class GymRoutineEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -45,6 +52,7 @@ class GymRoutineEditorViewModel @Inject constructor(
         loadInitialData()
     }
 
+    /** Carrega a ficha existente (em modo edição) e inicializa filtros/lista do catálogo de exercícios. */
     private fun loadInitialData() {
         viewModelScope.launch {
             if (routineId != null) {
@@ -151,6 +159,7 @@ class GymRoutineEditorViewModel @Inject constructor(
         }
     }
 
+    /** Converte um exercício do catálogo em template de ficha com valores iniciais padrão (3×10). */
     private fun addExerciseFromCatalog(exercise: CatalogExercise) {
         val template = RoutineExerciseTemplate(
             exerciseId = exercise.id,
@@ -185,6 +194,7 @@ class GymRoutineEditorViewModel @Inject constructor(
         }
     }
 
+    /** Cancela buscas anteriores no catálogo para evitar que resultados antigos sobrescrevam os atuais. */
     private fun refreshCatalogSearch() {
         catalogSearchJob?.cancel()
         catalogSearchJob = viewModelScope.launch {
@@ -204,6 +214,7 @@ class GymRoutineEditorViewModel @Inject constructor(
         }
     }
 
+    /** Valida nome obrigatório e ao menos 1 exercício antes de persistir a ficha no repositório. */
     private fun saveRoutine() {
         val snapshot = _uiState.value
         val cleanedName = snapshot.name.trim()

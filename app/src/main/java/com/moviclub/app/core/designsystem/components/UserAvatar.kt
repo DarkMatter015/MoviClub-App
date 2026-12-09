@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 
+/** Avatar circular com fallback imediato para iniciais do usuário enquanto a imagem carrega ou estiver ausente. */
 @Composable
 fun UserAvatar(
     displayName: String,

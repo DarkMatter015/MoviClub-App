@@ -34,6 +34,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da criação de postagem no Feed.
+ *
+ * Suporta dois fluxos de entrada via `SavedStateHandle`: pós-treino recém-finalizado
+ * (`finishedModality` / `finishedDurationSec`) ou seleção manual dentre os últimos 15 treinos
+ * concluídos no Room (com presets de debug em builds `BuildConfig.DEBUG` quando não há treinos).
+ * Recalcula métricas/badges em tempo real para alimentar a prévia ao vivo do card.
+ */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class CreatePostViewModel @Inject constructor(
@@ -86,6 +94,7 @@ class CreatePostViewModel @Inject constructor(
         workoutsFlow,
         formState
     ) { isOnline, profile, workouts, form ->
+        // Quando vem de um treino recém-finalizado, prioriza os argumentos da sessão sobre o histórico do Room.
         val isFinishedSession = argModality != null && argDurationSec != null
         val selectedWorkout = workouts.firstOrNull { it.id == form.selectedWorkoutId }
             ?: if (!isFinishedSession) workouts.firstOrNull() else null
@@ -243,6 +252,7 @@ class CreatePostViewModel @Inject constructor(
         }
     }
 
+    /** Publica o post usando as métricas consolidadas da prévia (inclusive foto Base64 opcional). */
     private fun submitPost() {
         if (formState.value.isSubmitting) return
         if (!networkMonitor.isCurrentlyOnline()) {

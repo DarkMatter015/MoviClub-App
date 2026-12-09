@@ -17,6 +17,7 @@ import java.util.Locale
 private val PtBr: Locale = Locale.forLanguageTag("pt-BR")
 private val DateTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM • HH:mm", PtBr)
 
+/** Mapeia sensores exibidos nos cards de modalidade; não implica obrigatoriedade de permissão. */
 enum class TrainingSensor(val label: String, val icon: ImageVector) {
     GPS("GPS", Icons.Outlined.LocationOn),
     STEPS("Passos", Icons.AutoMirrored.Outlined.DirectionsWalk),

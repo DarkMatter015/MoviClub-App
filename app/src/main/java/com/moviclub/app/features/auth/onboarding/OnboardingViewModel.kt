@@ -20,6 +20,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel do fluxo guiado de onboarding em 3 etapas:
+ * 1. Identidade (nome de exibição e reserva de `@username` único no Firestore),
+ * 2. Meta semanal (frequência de treinos ou volume de pontos),
+ * 3. Permissões de sensores e notificações (com opção de configurar depois).
+ */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val authRepository: AuthRepository,
@@ -59,6 +65,8 @@ class OnboardingViewModel @Inject constructor(
 
     private fun loadInitialProfile() {
         viewModelScope.launch {
+            // Pré-preenche nome/foto vindos do provedor Google e restaura rascunho caso o usuário
+            // tenha saído do onboarding antes de concluir.
             val profile = authRepository.observeCurrentUserProfile().firstOrNull() ?: return@launch
             _uiState.update { state ->
                 state.copy(
@@ -87,6 +95,7 @@ class OnboardingViewModel @Inject constructor(
                     }
                     state.copy(isOnline = online, usernameAvailability = updatedAvailability)
                 }
+                // Revalida automaticamente o @username assim que a conexão retorna após queda.
                 if (online && wasOffline && GameRules.USERNAME_REGEX.matches(_uiState.value.username)) {
                     triggerUsernameCheck(_uiState.value.username, immediate = true)
                 }
@@ -100,6 +109,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     private fun onUsernameChanged(rawValue: String) {
+        // Normaliza na origem para manter o mesmo formato canônico exigido pelo índice `usernames/` no Firestore.
         val sanitized = rawValue
             .removePrefix("@")
             .lowercase()
@@ -136,10 +146,12 @@ class OnboardingViewModel @Inject constructor(
         usernameCheckJob = viewModelScope.launch {
             _uiState.update { it.copy(usernameAvailability = UsernameAvailability.Checking) }
             if (!immediate) {
+                // Debounce evita consultas redundantes ao Firestore enquanto o usuário ainda digita.
                 delay(USERNAME_DEBOUNCE_MS)
             }
 
             val result = authRepository.checkUsernameAvailability(username)
+            // Descarta resposta obsoleta caso o texto tenha mudado durante a requisição de rede.
             if (_uiState.value.username != username) return@launch
 
             result.fold(
@@ -264,6 +276,8 @@ class OnboardingViewModel @Inject constructor(
                     _effects.send(OnboardingEffect.NavigateToHome)
                 },
                 onFailure = { error ->
+                    // Em condição de corrida, outro atleta pode ter reservado o mesmo @username entre
+                    // o check inicial e o submit; retorna à etapa de identidade já sinalizando o conflito.
                     if (error is UsernameAlreadyTakenException) {
                         _uiState.update {
                             it.copy(

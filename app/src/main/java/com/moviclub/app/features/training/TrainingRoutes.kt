@@ -23,6 +23,9 @@ import com.moviclub.app.core.domain.model.Modality
 
 const val TRAINING_ROUTE = "training"
 
+/**
+ * Registra a rota da aba Treinos no grafo de navegação principal.
+ */
 fun NavGraphBuilder.trainingGraph(
     onStartWorkout: (Modality) -> Unit,
     onOpenWorkoutDetail: (workoutId: String) -> Unit,
@@ -43,6 +46,11 @@ fun NavGraphBuilder.trainingGraph(
     }
 }
 
+/**
+ * Conector da aba Treinos: observa o [TrainingViewModel] e intercepta [TrainingEffect.StartWorkout]
+ * para solicitar permissões em runtime (atividade física e localização quando aplicável) antes
+ * de navegar para `WorkoutActiveRoute`.
+ */
 @Composable
 fun TrainingRoute(
     onStartWorkout: (Modality) -> Unit,
@@ -58,12 +66,14 @@ fun TrainingRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // Mantém referências atualizadas dos callbacks para evitar reiniciar o LaunchedEffect de efeitos.
     val currentOnStartWorkout by rememberUpdatedState(onStartWorkout)
     val currentOnStartRoutineWorkout by rememberUpdatedState(onStartRoutineWorkout)
     val currentOnOpenWorkoutDetail by rememberUpdatedState(onOpenWorkoutDetail)
     val currentOnOpenSensorDiagnostics by rememberUpdatedState(onOpenSensorDiagnostics)
     val currentOnOpenRoutineEditor by rememberUpdatedState(onOpenRoutineEditor)
 
+    // rememberSaveable preserva a intenção de início caso o sistema recrie a Activity durante o diálogo de permissão.
     var pendingModality by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRoutineId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -92,6 +102,7 @@ fun TrainingRoute(
         viewModel.effect.collect { effect ->
             when (effect) {
                 is TrainingEffect.StartWorkout -> {
+                    // Verifica apenas permissões ainda não concedidas para evitar prompts redundantes ao usuário.
                     val missing = requiredPermissions(effect.modality).filterNot { context.hasPermission(it) }
                     if (missing.isEmpty()) {
                         dispatchStart(effect.modality, effect.routineId)
@@ -115,6 +126,10 @@ fun TrainingRoute(
     )
 }
 
+/**
+ * Define as permissões de runtime necessárias conforme os sensores da modalidade:
+ * `ACTIVITY_RECOGNITION` para contagem de passos/intensidade e GPS apenas em modalidades outdoor.
+ */
 private fun requiredPermissions(modality: Modality): List<String> = buildList {
     add(Manifest.permission.ACTIVITY_RECOGNITION)
     if (modality.usesLocation) {

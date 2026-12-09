@@ -6,6 +6,10 @@ import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.PostVisibility
 import com.moviclub.app.core.domain.model.Workout
 
+/**
+ * Estado da tela de criação de postagem no Feed, mantendo [previewPost] sincronizado em tempo real
+ * com o treino selecionado, legenda, visibilidade e foto capturada.
+ */
 data class CreatePostUiState(
     val isOnline: Boolean = true,
     val isFromFinishedWorkout: Boolean = false,

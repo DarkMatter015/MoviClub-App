@@ -61,6 +61,10 @@ import com.moviclub.app.features.social.components.RankingListRow
 import com.moviclub.app.features.social.components.SocialCard
 import com.moviclub.app.features.social.components.SocialOfflineBanner
 
+/**
+ * Tela de detalhes do grupo exibindo visibilidade, código de convite, filtro de ciclo mensal,
+ * ranking dos membros e menu contextual distinto para dono (`Editar`/`Encerrar`) e membro (`Sair`).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupDetailView(

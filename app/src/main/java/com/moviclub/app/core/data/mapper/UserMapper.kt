@@ -17,6 +17,15 @@ import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.util.DateTimeKeys
 import java.util.Date
 
+/**
+ * Converte [UserProfileEntity] + lista de [ModalityProgressEntity] no modelo de domínio [UserProfile].
+ *
+ * Pontos importantes:
+ * - Preenche modalidades ausentes com progresso zerado para manter o mapa completo na UI.
+ * - Recalcula o nível via [LevelCalculator.levelFor] para evitar divergência caso a regra evolua.
+ * - Na virada de mês (`currentMonthKey != activeMonthKey`), zera os pontos/liga exibidos do mês
+ *   atual sem apagar o histórico consolidado em `monthly_history`.
+ */
 fun UserProfileEntity.toDomain(
     modalityEntities: List<ModalityProgressEntity>
 ): UserProfile {
@@ -43,6 +52,7 @@ fun UserProfileEntity.toDomain(
     }
 
     val activeMonthKey = DateTimeKeys.currentMonthKey()
+    // Se o registro local ainda aponta para um mês anterior, o ciclo mensal vigente começa zerado.
     val effectiveMonthPoints = if (currentMonthKey == activeMonthKey) currentMonthPoints else 0
 
     return UserProfile(
@@ -69,6 +79,7 @@ fun UserProfileEntity.toDomain(
     )
 }
 
+/** Converte [UserProfileDto] do Firestore em [UserProfileEntity], sanitizando contadores e fallbacks. */
 fun UserProfileDto.toEntity(fallbackUid: String): UserProfileEntity {
     val resolvedUid = uid.ifBlank { fallbackUid }
     val resolvedMonthKey = currentMonthKey.ifBlank { DateTimeKeys.currentMonthKey() }

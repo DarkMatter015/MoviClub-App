@@ -12,6 +12,7 @@ import com.moviclub.app.core.domain.model.Workout
  * [GameRules.XP_PER_LEVEL] pontos acumulados sobem mais um nível.
  */
 object LevelCalculator {
+    /** Retorna o nível da modalidade considerando 0 quando ainda não há treinos concluídos. */
     fun levelFor(xp: Long, workoutsCount: Int): Int {
         require(xp >= 0L) { "XP cannot be negative." }
         require(workoutsCount >= 0) { "Workouts count cannot be negative." }
@@ -19,6 +20,7 @@ object LevelCalculator {
         return (xp / GameRules.XP_PER_LEVEL).toInt() + 1
     }
 
+    /** Agrega XP, nível e progresso fracionário de uma [Modality] a partir do histórico de treinos. */
     fun progressFor(modality: Modality, workouts: List<Workout>): ModalityProgress {
         val modalityWorkouts = workouts.filter { it.modality == modality }
         val xp = modalityWorkouts.sumOf { it.points.toLong() }

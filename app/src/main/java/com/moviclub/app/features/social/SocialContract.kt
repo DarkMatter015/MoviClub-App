@@ -16,6 +16,9 @@ import com.moviclub.app.core.domain.model.SocialTab
 import com.moviclub.app.core.domain.model.UserSearchResult
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 
+/**
+ * Estado unificado da tela principal da aba Social (Feed, Rankings/Grupos e Amigos).
+ */
 data class SocialUiState(
     val isOnline: Boolean = true,
     val selectedTab: SocialTab = SocialTab.FEED,
@@ -65,6 +68,7 @@ data class SocialUiState(
     val busyActionIds: Set<String> = emptySet()
 )
 
+/** Ações de usuário disparadas pelo Hub Social e suas sub-abas. */
 sealed interface SocialAction {
     data class SelectTab(val tab: SocialTab) : SocialAction
 
@@ -98,6 +102,7 @@ sealed interface SocialAction {
     data object ShareAppInvite : SocialAction
 }
 
+/** Efeitos colaterais únicos (navegação, share sheet e snackbars) consumidos pela rota. */
 sealed interface SocialEffect {
     data object NavigateToCreatePost : SocialEffect
     data object NavigateToCreateGroup : SocialEffect

@@ -15,6 +15,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel do fluxo de autenticação exclusiva com Google.
+ *
+ * Coordena duas etapas distintas: primeiro solicita à camada de UI ([LoginEffect.LaunchGoogleCredentialRequest])
+ * a obtenção do ID token via Credential Manager; depois troca esse token por sessão Firebase e
+ * restaura dados existentes no Firestore (perfil e histórico) antes de rotear para Home ou Onboarding.
+ */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
@@ -38,8 +45,10 @@ class LoginViewModel @Inject constructor(
     }
 
     private fun startGoogleSignIn() {
+        // Evita disparar múltiplos prompts do Credential Manager em toques rápidos.
         if (_uiState.value.isLoading) return
 
+        // Login inicial exige rede para autenticar no Firebase e hidratar perfil/histórico.
         if (!networkMonitor.isCurrentlyOnline()) {
             viewModelScope.launch {
                 _effects.send(
@@ -61,6 +70,8 @@ class LoginViewModel @Inject constructor(
 
             val result = authRepository.signInWithGoogleIdToken(
                 idToken = idToken,
+                // Sinaliza à UI para trocar o texto de loading quando uma conta pré-existente
+                // estiver baixando histórico de treinos da nuvem.
                 onRestoringExistingAccount = {
                     _uiState.update { it.copy(isRestoringData = true) }
                 }

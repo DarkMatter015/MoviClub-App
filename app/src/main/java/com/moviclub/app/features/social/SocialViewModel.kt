@@ -34,6 +34,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel central do Hub Social.
+ *
+ * Orquestra estado reativo das 3 abas (`Feed`, `Rankings/Grupos`, `Amigos`), sincronização inicial,
+ * buscas com debounce para usuários e grupos públicos, progresso semanal e efeitos de navegação.
+ */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class SocialViewModel @Inject constructor(
@@ -67,6 +73,7 @@ class SocialViewModel @Inject constructor(
         val busyActionIds: Set<String> = emptySet()
     )
 
+    // Mantém a aba selecionada ao abrir por deep link ou parâmetro de rota `social?tab={tab}`.
     private val initialTab = SocialTab.fromRouteArg(savedStateHandle.get<String>("tab"))
     private val controls = MutableStateFlow(MutableControlsState(selectedTab = initialTab))
 
@@ -104,6 +111,7 @@ class SocialViewModel @Inject constructor(
     private val friendsFlow = socialRepository.observeFriends(chatRepository.observeChatPreviews())
     private val requestsFlow = socialRepository.observeIncomingFriendRequests()
 
+    // O combine principal tem limite de 5 fluxos; agrupamos em CoreBundle e CollectionsBundle para compor o SocialUiState.
     private val coreDataFlow = combine(
         networkMonitor.isOnline,
         authRepository.observeCurrentUserProfile(),
@@ -252,6 +260,7 @@ class SocialViewModel @Inject constructor(
         refreshRankingsOrGroups()
     }
 
+    /** Atualiza a aba ativa e dispara sincronização da aba selecionada quando há conexão. */
     private fun selectTab(tab: SocialTab) {
         controls.update { it.copy(selectedTab = tab) }
         if (!networkMonitor.isCurrentlyOnline()) return
@@ -287,6 +296,7 @@ class SocialViewModel @Inject constructor(
         }
     }
 
+    /** Atualiza rankings do escopo atual ou, no escopo `GROUPS`, recarrega meus grupos e grupos públicos. */
     private fun refreshRankingsOrGroups(scope: RankingScope = controls.value.rankingScope) {
         if (!ensureOnlineOrNotify()) return
         viewModelScope.launch {
@@ -332,6 +342,7 @@ class SocialViewModel @Inject constructor(
         }
     }
 
+    /** Pesquisa grupos públicos com debounce de 300ms para evitar consultas excessivas ao Firestore. */
     private fun onPublicGroupQueryChanged(query: String) {
         controls.update { it.copy(publicGroupQuery = query) }
         if (!networkMonitor.isCurrentlyOnline()) return
@@ -373,6 +384,7 @@ class SocialViewModel @Inject constructor(
         }
     }
 
+    /** Pesquisa usuários por prefixo de `@username` com debounce de 350ms (mínimo 2 caracteres). */
     private fun onUserSearchQueryChanged(query: String) {
         controls.update { it.copy(userSearchQuery = query) }
         val cleaned = query.trim().removePrefix("@")
@@ -393,6 +405,10 @@ class SocialViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Atualiza otimisticamente o resultado da busca para `OUTGOING_PENDING` ao enviar solicitação,
+     * sem precisar refazer a query de busca completa.
+     */
     private fun sendFriendRequest(targetUid: String) {
         if (!ensureOnlineOrNotify()) return
         viewModelScope.launch {

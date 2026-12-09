@@ -7,6 +7,11 @@ import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.hardware.sensor.GpsSignalStatus
 import com.moviclub.app.core.util.LatLngPoint
 
+/**
+ * Estado unificado do treino ativo, combinando telemetria em tempo real da sessão
+ * (cronômetro, GPS/passos ou exercícios/séries de academia) com estado local de UI
+ * (diálogo de duração mínima, acordeão de exercícios e seletor de catálogo).
+ */
 @Immutable
 data class WorkoutActiveUiState(
     val workoutId: String = "",
@@ -41,6 +46,7 @@ data class WorkoutActiveUiState(
     val isCatalogLoading: Boolean = false
 )
 
+/** Ações do usuário durante a gravação de um treino ativo (outdoor ou academia). */
 sealed interface WorkoutActiveAction {
     data object Minimize : WorkoutActiveAction
     data object TogglePause : WorkoutActiveAction
@@ -66,6 +72,7 @@ sealed interface WorkoutActiveAction {
     data class AddGymExercise(val exercise: CatalogExercise) : WorkoutActiveAction
 }
 
+/** Efeitos únicos emitidos ao encerrar, minimizar ou descartar a sessão ativa. */
 sealed interface WorkoutActiveEffect {
     data object Minimized : WorkoutActiveEffect
     data class Finished(val workoutId: String) : WorkoutActiveEffect

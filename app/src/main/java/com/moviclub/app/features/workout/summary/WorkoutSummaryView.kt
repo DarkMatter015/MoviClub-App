@@ -67,6 +67,13 @@ import com.moviclub.app.features.workout.components.formatMultiplier
 import com.moviclub.app.features.workout.components.formatPaceMinPerKm
 import com.moviclub.app.features.workout.components.formatVolumeKg
 
+/**
+ * Tela de resumo exibida imediatamente após finalizar um treino.
+ *
+ * Destaca os pontos e bônus semanal conquistados, informa prontidão de sincronização,
+ * exibe mapa/métricas ou breakdown de academia, permite editar a descrição e oferece
+ * compartilhamento no feed ou retorno à aba Treinos.
+ */
 @Composable
 fun WorkoutSummaryView(
     uiState: WorkoutSummaryUiState,
@@ -81,6 +88,7 @@ fun WorkoutSummaryView(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
+                // Eleva o snackbar acima dos dois botões empilhados na barra inferior fixa.
                 modifier = if (uiState.workout != null) Modifier.padding(bottom = 148.dp) else Modifier
             )
         }
@@ -174,6 +182,7 @@ fun WorkoutSummaryView(
                         )
                     }
 
+                    // Barra inferior fixa com gradiente transparente sobre o conteúdo rolável.
                     SummaryBottomActions(
                         isSubmitting = uiState.isSubmitting,
                         onShareToFeed = { onAction(WorkoutSummaryAction.ShareToFeed) },

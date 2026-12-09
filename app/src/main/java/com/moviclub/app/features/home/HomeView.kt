@@ -41,6 +41,10 @@ import com.moviclub.app.features.home.components.StartWorkoutHeroCard
 import com.moviclub.app.features.home.components.WeeklyProgressCard
 import com.moviclub.app.features.home.components.buildHomeHeroCopy
 
+/**
+ * Tela principal da Home exibindo status de nuvem, card herói de início rápido,
+ * progresso semanal, posição na liga, amigos ativos hoje e último treino registrado.
+ */
 @Composable
 fun HomeView(
     uiState: HomeUiState,
@@ -75,6 +79,8 @@ fun HomeView(
         item(key = "hero_start_workout") {
             val heroColors = MoviClubTheme.colors
             val (heroHeadline, heroSubtitle) = buildHomeHeroCopy(uiState)
+            // Sobrepõe tokens `primary`/`onPrimary` localmente para preservar o contraste fixo do card herói
+            // nos temas claro e escuro sem duplicar variantes dentro do StartWorkoutHeroCard.
             MaterialTheme(
                 colorScheme = MaterialTheme.colorScheme.copy(
                     primary = heroColors.heroSurface,
@@ -147,6 +153,10 @@ fun HomeView(
     }
 }
 
+/**
+ * Modal de diagnóstico rápido da fila de sincronização exibido ao tocar no ícone de nuvem da [HomeTopBar].
+ * Permite inspecionar pendências/erros e reenviar treinos falhos ou aguardando envio quando online.
+ */
 @Composable
 private fun SyncStatusDialog(
     uiState: HomeUiState,

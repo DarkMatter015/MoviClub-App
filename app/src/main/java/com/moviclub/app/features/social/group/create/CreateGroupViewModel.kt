@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel responsável pela validação de tamanho dos campos e criação de grupo
+ * (público ou privado) via [SocialRepository.createGroup].
+ */
 @HiltViewModel
 class CreateGroupViewModel @Inject constructor(
     private val socialRepository: SocialRepository,
@@ -60,6 +64,7 @@ class CreateGroupViewModel @Inject constructor(
         }
     }
 
+    /** Valida conectividade, evita submissões duplicadas e emite [CreateGroupEffect.GroupCreated]. */
     private fun submit() {
         val current = formState.value
         if (current.isSubmitting) return

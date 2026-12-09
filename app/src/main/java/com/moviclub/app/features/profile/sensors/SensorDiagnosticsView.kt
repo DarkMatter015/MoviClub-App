@@ -57,6 +57,11 @@ import com.moviclub.app.core.hardware.sensor.StepDetectorSource
 import com.moviclub.app.core.theme.MoviClubTheme
 import java.util.Locale
 
+/**
+ * Tela de diagnóstico e calibração de hardware em tempo real.
+ * Exibe eixos X/Y/Z e magnitude do acelerômetro, contador de teste de passos (hardware ou fallback),
+ * telemetria de sinal GPS e seletor de sensibilidade de picos.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SensorDiagnosticsView(

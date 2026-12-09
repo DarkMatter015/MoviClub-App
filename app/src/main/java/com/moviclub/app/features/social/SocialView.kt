@@ -36,6 +36,10 @@ import com.moviclub.app.features.social.components.MonthlyHistorySheet
 import com.moviclub.app.features.social.components.RankingsTabContent
 import com.moviclub.app.features.social.components.SocialOfflineBanner
 
+/**
+ * Tela principal do Hub Social com abas superiores (`Feed`, `Rankings`, `Amigos`),
+ * banner de modo offline e modais de histórico mensal e entrada em grupo por código.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SocialView(

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.moviclub.app.R
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Logotipo vetorial do MoviClub desenhado em [Canvas] usando um grid normalizado de 96x96. */
 @Composable
 fun MoviClubLogo(
     modifier: Modifier = Modifier,

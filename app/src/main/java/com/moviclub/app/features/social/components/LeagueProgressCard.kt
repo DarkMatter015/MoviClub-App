@@ -25,6 +25,7 @@ import com.moviclub.app.core.domain.model.LeagueProgressSummary
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Card resumo da liga atual, progresso para a próxima faixa, rival próximo, streak e meta semanal. */
 @Composable
 fun LeagueProgressCard(
     summary: LeagueProgressSummary,

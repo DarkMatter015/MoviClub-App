@@ -3,6 +3,7 @@ package com.moviclub.app.features.social.chat
 import com.moviclub.app.core.domain.model.ChatMessage
 import com.moviclub.app.core.domain.model.ChatReactionType
 
+/** Estado da tela de chat 1-a-1, incluindo status de treino do amigo e seletor de reação ativo. */
 data class SocialChatUiState(
     val isOnline: Boolean = true,
     val currentUid: String = "",
@@ -18,6 +19,7 @@ data class SocialChatUiState(
     val activeReactionTargetMessageId: String? = null
 )
 
+/** Ações disparadas pela UI do chat privado. */
 sealed interface SocialChatAction {
     data class MessageInputChanged(val value: String) : SocialChatAction
     data object SendMessage : SocialChatAction

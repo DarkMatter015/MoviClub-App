@@ -6,6 +6,7 @@ import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
 import com.moviclub.app.core.domain.model.Workout
 
+/** Período de agregação exibido nos cards de estatísticas da aba Treinos. */
 enum class StatsPeriod(val label: String) {
     WEEK("Semana"),
     MONTH("Mês"),
@@ -27,6 +28,7 @@ data class TrainingStats(
     val activeMinutes: Long = 0L
 )
 
+/** Estado imutável da tela principal de Treinos (modalidades, fichas, resumo e histórico). */
 @Immutable
 data class TrainingUiState(
     val modalities: List<ModalityProgress> = emptyList(),
@@ -42,6 +44,7 @@ data class TrainingUiState(
     val hasNoWorkouts: Boolean = true
 )
 
+/** Ações disparadas pela UI para seleção de filtros, fichas e navegação. */
 sealed interface TrainingAction {
     data class SelectModality(val modality: Modality) : TrainingAction
     data class SelectStatsPeriod(val period: StatsPeriod) : TrainingAction
@@ -57,6 +60,7 @@ sealed interface TrainingAction {
     data object DismissDeleteGymRoutine : TrainingAction
 }
 
+/** Efeitos de navegação e solicitação de início de treino consumidos uma única vez pela rota. */
 sealed interface TrainingEffect {
     data class StartWorkout(val modality: Modality, val routineId: String? = null) : TrainingEffect
     data object NavigateToSensorDiagnostics : TrainingEffect

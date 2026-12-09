@@ -3,11 +3,15 @@ package com.moviclub.app.features.social.group.detail
 import com.moviclub.app.core.domain.model.RankingEntry
 import com.moviclub.app.core.domain.model.SocialGroup
 
+/** Ciclo mensal exibido no ranking interno do grupo. */
 enum class GroupCycleTab(val label: String) {
     CURRENT_MONTH("Mês Atual"),
     PREVIOUS_MONTH("Mês Anterior")
 }
 
+/**
+ * Estado da tela de detalhes de grupo, incluindo ranking mensal e diálogos de edição/saída/exclusão.
+ */
 data class GroupDetailUiState(
     val isOnline: Boolean = true,
     val isLoading: Boolean = true,

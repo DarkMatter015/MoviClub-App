@@ -4,6 +4,12 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Cache local dos grupos sociais (`cached_groups`).
+ *
+ * Os registros com `is_member = 1` também alimentam o fan-out de rankings de grupo executado
+ * no Estágio 2 do [SyncWorkoutWorker] após sincronizar um treino.
+ */
 @Entity(tableName = "cached_groups")
 data class CachedGroupEntity(
     @PrimaryKey

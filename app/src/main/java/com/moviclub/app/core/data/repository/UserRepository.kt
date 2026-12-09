@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Contrato de leitura/edição do perfil do usuário autenticado e das preferências locais.
+ */
 interface UserRepository {
     fun observeCurrentUserProfile(): Flow<UserProfile?>
     fun observeUserPreferences(): Flow<UserPreferences>
@@ -50,6 +53,11 @@ interface UserRepository {
     suspend fun setNotifyRankingAlerts(enabled: Boolean)
 }
 
+/**
+ * Implementação de [UserRepository] combinando Room ([UserDao], [WorkoutDao]), DataStore
+ * ([UserPreferencesDataStore]) e sincronização direta de metadados no Firestore (`users/{uid}`
+ * e `monthly_rankings/{monthKey}/entries/{uid}`).
+ */
 @Singleton
 class UserRepositoryImpl @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
@@ -80,6 +88,13 @@ class UserRepositoryImpl @Inject constructor(
     override fun observeUserPreferences(): Flow<UserPreferences> =
         preferencesDataStore.userPreferences
 
+    /**
+     * Atualiza o `displayName` mantendo `@username` imutável.
+     *
+     * Quando online, executa transação no Firestore para atualizar `users/{uid}` e, caso já
+     * exista entrada no ranking do mês vigente, propaga o nome para `monthly_rankings` antes
+     * de persistir no Room.
+     */
     override suspend fun updateDisplayName(displayName: String): Result<UserProfile> =
         withContext(dispatchers.io) {
             val uid = resolveActiveUid()
@@ -165,6 +180,10 @@ class UserRepositoryImpl @Inject constructor(
             Result.success(updatedEntity.toDomain(modalities))
         }
 
+    /**
+     * Atualiza a meta semanal seguindo estratégia offline-first: grava primeiro no Room para efeito
+     * imediato na UI e envia ao Firestore em modo best-effort com `SetOptions.merge()` se houver rede.
+     */
     override suspend fun updateWeeklyGoal(
         goalType: WeeklyGoalType,
         target: Int
@@ -223,6 +242,13 @@ class UserRepositoryImpl @Inject constructor(
         Result.success(updatedEntity.toDomain(modalities))
     }
 
+    /**
+     * Altera a visibilidade no Ranking Global exigindo conectividade para manter consistência com
+     * as queries públicas.
+     *
+     * A transação atualiza `isPublicOnGlobalRanking` em `users/{uid}` e `isPublic` na entrada
+     * de `monthly_rankings/{monthKey}/entries/{uid}` (quando existente) antes de atualizar o Room.
+     */
     override suspend fun updateGlobalRankingVisibility(isPublic: Boolean): Result<Boolean> =
         withContext(dispatchers.io) {
             val uid = resolveActiveUid()
@@ -289,6 +315,7 @@ class UserRepositoryImpl @Inject constructor(
             }
         }
 
+    /** Recalcula o `profileScore` localmente usando a janela deslizante de treinos concluídos no Room. */
     override suspend fun recalculateProfileScore(): Result<Int> = withContext(dispatchers.io) {
         val uid = resolveActiveUid()
             ?: return@withContext Result.failure(

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.core.util.LatLngPoint
 
+/** Estado da tela de resumo pós-treino (pontuação, percurso/exercícios, descrição e conectividade). */
 @Immutable
 data class WorkoutSummaryUiState(
     val isLoading: Boolean = true,
@@ -18,12 +19,14 @@ data class WorkoutSummaryUiState(
     }
 }
 
+/** Ações disponíveis após o término do treino: editar descrição, compartilhar no feed ou concluir. */
 sealed interface WorkoutSummaryAction {
     data class UpdateDescription(val text: String) : WorkoutSummaryAction
     data object ShareToFeed : WorkoutSummaryAction
     data object ConfirmDone : WorkoutSummaryAction
 }
 
+/** Efeitos únicos de navegação após confirmar a saída do resumo pós-treino. */
 sealed interface WorkoutSummaryEffect {
     data class NavigateToCreatePost(val workoutId: String) : WorkoutSummaryEffect
     data object NavigateBack : WorkoutSummaryEffect

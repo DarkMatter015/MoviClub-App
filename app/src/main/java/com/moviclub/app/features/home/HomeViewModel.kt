@@ -38,6 +38,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel reativo da tela inicial (Home).
+ *
+ * Agrega via `flatMapLatest` + `combine` as fontes locais e de sistema (perfil do usuário,
+ * treinos da semana e fila de sync no Room, cache social de amigos/liga, DataStore de
+ * timestamps, conectividade e estado ativo do WorkManager) para compor [HomeUiState] em tempo real.
+ */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     authRepository: AuthRepository,
@@ -48,6 +55,8 @@ class HomeViewModel @Inject constructor(
     private val syncScheduler: SyncScheduler
 ) : ViewModel() {
 
+    // Agrupamentos intermediários para contornar o limite de aridade do `combine` do Kotlin Flow
+    // e manter a composição legível entre domínio de treinos, cache social e controle de sync.
     private data class WorkoutBundle(
         val weekWorkouts: List<WorkoutEntity>,
         val completedWorkouts: List<WorkoutEntity>,
@@ -87,6 +96,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             } else {
+                // Subscreve apenas a entrada da liga atual do atleta no mês corrente no cache local.
                 val weekKey = DateTimeKeys.currentWeekKey()
                 val monthKey = DateTimeKeys.currentMonthKey()
                 val leagueScopeKey = "${monthKey}_MY_LEAGUE"
@@ -136,6 +146,7 @@ class HomeViewModel @Inject constructor(
                         WeeklyGoalType.POINTS -> domainWeekWorkouts.sumOf { it.points }
                     }
 
+                    // Calcula quantos pontos faltam para ultrapassar o competidor imediatamente acima.
                     val myEntry = socialData.leagueRanking.firstOrNull { it.uid == profile.uid }
                     val entryAbove = myEntry?.let { current ->
                         socialData.leagueRanking.firstOrNull { it.position == current.position - 1 }
@@ -156,6 +167,7 @@ class HomeViewModel @Inject constructor(
                             )
                         }
 
+                    // Filtra a fila global do Room pelo UID atual para evitar vazar pendências de outra conta.
                     val userQueue = workoutData.pendingAndFailedWorkouts.filter { it.uid == profile.uid }
                     val failedSyncCount = userQueue.count { it.syncStatus == SyncStatus.FAILED.name }
                     val pendingSyncCount = userQueue.size
@@ -169,6 +181,7 @@ class HomeViewModel @Inject constructor(
                         pendingCount = pendingSyncCount,
                         failedCount = failedSyncCount
                     )
+                    // Prioriza a falha mais recente para exibição amigável no modal de status da nuvem.
                     val rawSyncError = (
                         userQueue.filter {
                             it.syncStatus == SyncStatus.FAILED.name && !it.lastSyncError.isNullOrBlank()
@@ -179,6 +192,8 @@ class HomeViewModel @Inject constructor(
 
                     HomeUiState(
                         firstName = formatFirstName(profile.displayName),
+                        // Usa o `effectiveStreak` calculado em runtime para zerar visualmente a ofensiva
+                        // se o último treino tiver ocorrido antes de ontem, mesmo sem sync remoto.
                         effectiveStreak = DateTimeKeys.effectiveStreak(
                             currentStreak = profile.currentStreak,
                             lastWorkoutDate = profile.lastWorkoutDate,

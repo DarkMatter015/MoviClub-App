@@ -37,6 +37,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Contrato para mensageria 1-a-1 em tempo real entre amigos.
+ *
+ * Combina escuta em tempo real do Firestore com espelhamento local em Room (`CachedChatMessageEntity`)
+ * para leitura offline e atualização reativa da UI.
+ */
 interface ChatRepository {
     fun observeChatPreviews(): Flow<Map<String, Pair<String, Long>>>
     fun observeMessages(friendUid: String): Flow<List<ChatMessage>>
@@ -48,6 +54,12 @@ interface ChatRepository {
     ): Result<Unit>
 }
 
+/**
+ * Implementação de [ChatRepository] baseada em Firestore + cache Room.
+ *
+ * Usa [syncScope] próprio com `SupervisorJob` para persistir snapshots remotos no Room
+ * sem bloquear a thread do listener do Firestore.
+ */
 @Singleton
 class ChatRepositoryImpl @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
@@ -60,6 +72,11 @@ class ChatRepositoryImpl @Inject constructor(
 
     private val syncScope = CoroutineScope(SupervisorJob() + dispatchers.io)
 
+    /**
+     * Observa em tempo real os previews da última mensagem de cada conversa do usuário atual.
+     *
+     * @return Fluxo mapeando `friendUid -> Pair(lastMessageText, lastMessageAtMillis)`.
+     */
     override fun observeChatPreviews(): Flow<Map<String, Pair<String, Long>>> {
         val currentUid = firebaseAuth.currentUser?.uid ?: return flowOf(emptyMap())
         return callbackFlow {
@@ -85,6 +102,12 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Observa as mensagens da conversa com [friendUid] usando o Room como fonte de verdade da UI.
+     *
+     * Calcula o `chatId` determinístico (`minUid_maxUid`) e, quando há sessão autenticada,
+     * mantém um listener do Firestore (`limitToLast(100)`) espelhando os documentos para o Room.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeMessages(friendUid: String): Flow<List<ChatMessage>> =
         preferencesDataStore.activeUid.flatMapLatest { activeUid ->
@@ -98,6 +121,7 @@ class ChatRepositoryImpl @Inject constructor(
 
             val authenticatedUid = firebaseAuth.currentUser?.uid
             if (authenticatedUid == null) {
+                // Sem sessão Firebase ativa, expõe apenas o histórico em cache local.
                 localMessages
             } else {
                 val remoteListener = callbackFlow {
@@ -115,6 +139,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 doc.toObject(ChatMessageDto::class.java)
                                     ?.toCacheEntity(fallbackId = doc.id, fallbackChatId = chatId)
                             }
+                            // Espelha o snapshot no Room fora do callback do SDK do Firestore.
                             syncScope.launch {
                                 socialCacheDao.replaceChatMessages(chatId, entities)
                             }
@@ -123,10 +148,17 @@ class ChatRepositoryImpl @Inject constructor(
                     awaitClose { registration.remove() }
                 }
 
+                // Combina para manter o listener ativo enquanto a UI observa o Flow local.
                 combine(localMessages, remoteListener) { messages, _ -> messages }
             }
         }
 
+    /**
+     * Envia uma mensagem de texto para [friendUid] em lote atômico no Firestore.
+     *
+     * Atualiza os metadados de preview na thread (`chats/{chatId}` com `SetOptions.merge()`)
+     * junto com a criação do documento em `messages/{messageId}`, replicando no Room em seguida.
+     */
     override suspend fun sendMessage(friendUid: String, text: String): Result<Unit> =
         withContext(dispatchers.io) {
             val currentUid = firebaseAuth.currentUser?.uid
@@ -169,6 +201,7 @@ class ChatRepositoryImpl @Inject constructor(
             )
 
             try {
+                // Batch garante que o preview da thread e a mensagem sejam gravados juntos.
                 val batch = firestore.batch()
                 batch.set(chatRef, threadData, SetOptions.merge())
                 batch.set(messageRef, messageDto)
@@ -187,6 +220,12 @@ class ChatRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * Alterna a reação do usuário autenticado em [messageId] no estilo WhatsApp (1 reação por UID).
+     *
+     * Executa transação no Firestore sobre o mapa `reactions` (`uid -> reaction.name`):
+     * remove se já for a mesma reação ou substitui pela nova, sincronizando o Room ao final.
+     */
     override suspend fun toggleMessageReaction(
         friendUid: String,
         messageId: String,

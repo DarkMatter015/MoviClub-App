@@ -64,6 +64,13 @@ import kotlin.math.max
 
 private val PtBrLocale: Locale = Locale.forLanguageTag("pt-BR")
 
+/**
+ * Card de publicação do Feed social.
+ *
+ * Decodifica foto opcional em Base64, exibe telemetria adaptada à modalidade
+ * (`RUNNING`, `WALKING` ou `GYM`), badges de conquista e seletor de reação única
+ * estilo WhatsApp acionável por toque no badge ou long-press no card.
+ */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FeedPostCard(
@@ -73,6 +80,7 @@ fun FeedPostCard(
     modifier: Modifier = Modifier,
     showReactionBar: Boolean = true
 ) {
+    // Memoriza a decodificação por id+payload para evitar reprocessamento em recomposições da LazyColumn.
     val photoBitmap = remember(post.id, post.photoBase64) {
         post.photoBase64?.let { base64 ->
             WorkoutPhotoCompressor.decodeBase64ToImageBitmap(post.id, base64)
@@ -354,6 +362,7 @@ fun FeedPostCard(
     }
 }
 
+/** Grade 2x2 de métricas resumidas variando conforme a modalidade do treino publicado. */
 @Composable
 private fun ModalityTelemetryGrid(post: FeedPost) {
     val metrics: List<Pair<String, String>> = when (post.modality) {

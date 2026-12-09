@@ -23,6 +23,7 @@ import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.training.StatsPeriod
 import com.moviclub.app.features.training.TrainingStats
 
+/** Seletor de período (Semana/Mês/Total) acompanhado dos cards de totalizadores do usuário. */
 @Composable
 fun TrainingStatsSection(
     period: StatsPeriod,

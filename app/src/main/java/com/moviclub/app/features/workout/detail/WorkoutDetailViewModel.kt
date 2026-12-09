@@ -19,6 +19,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da tela de detalhe de um treino do histórico.
+ *
+ * Observa o treino em tempo real (refletindo mudanças de `syncStatus`), decodifica a polilinha
+ * do percurso GPS e impõe a regra de imutabilidade: edição de descrição e exclusão só são
+ * permitidas enquanto o registro ainda não foi sincronizado com a nuvem (`canEditOrDelete`).
+ */
 @HiltViewModel
 class WorkoutDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -72,6 +79,7 @@ class WorkoutDetailViewModel @Inject constructor(
         when (action) {
             WorkoutDetailAction.OpenEditDescriptionDialog -> {
                 val workout = uiState.value.workout ?: return
+                // Imutabilidade pós-sync: impede alteração local após confirmação na nuvem.
                 if (!workout.canEditOrDelete) return
                 localState.update {
                     it.copy(
@@ -97,6 +105,7 @@ class WorkoutDetailViewModel @Inject constructor(
 
             WorkoutDetailAction.OpenDeleteDialog -> {
                 val workout = uiState.value.workout ?: return
+                // Exclusão permitida somente para registros locais pendentes ou com falha de envio.
                 if (!workout.canEditOrDelete) return
                 localState.update { it.copy(showDeleteDialog = true) }
             }

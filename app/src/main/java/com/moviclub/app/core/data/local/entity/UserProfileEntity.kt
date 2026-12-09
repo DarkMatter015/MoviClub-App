@@ -4,6 +4,13 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Entidade Room com o snapshot local do perfil do usuário (tabela `user_profile`).
+ *
+ * Funciona como SSOT para a UI mesmo offline: estatísticas derivadas (streak, pontos do mês,
+ * liga atual, `profile_score` e totais acumulados) são atualizadas imediatamente na finalização
+ * do treino e posteriormente espelhadas no documento `users/{uid}` do Firestore.
+ */
 @Entity(tableName = "user_profile")
 data class UserProfileEntity(
     @PrimaryKey

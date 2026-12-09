@@ -3,6 +3,12 @@ package com.moviclub.app.core.data.local.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 
+/**
+ * Entidade Room que armazena o histórico consolidado por mês (`yyyy-MM`) na tabela `monthly_history`.
+ *
+ * Espelha a subcoleção `users/{uid}/monthly_history/{monthKey}` no Firestore, preservando pontos,
+ * quantidade de treinos, liga alcançada e posição global final de ciclos encerrados.
+ */
 @Entity(
     tableName = "monthly_history",
     primaryKeys = ["uid", "month_key"]

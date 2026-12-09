@@ -59,12 +59,24 @@ private val TOP_LEVEL_BASE_ROUTES = setOf(
     BottomNavItem.PROFILE.route
 )
 
+/**
+ * EntryPoint Hilt para obter o [WorkoutSessionManager] singleton dentro da raiz Composable
+ * sem acoplá-lo a um ViewModel específico de tela.
+ */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface WorkoutSessionEntryPoint {
     fun workoutSessionManager(): WorkoutSessionManager
 }
 
+/**
+ * Raiz de navegação do MoviClub.
+ *
+ * Coordena os grafos de autenticação, abas principais e fluxo de treino, além de:
+ * - Exibir o [ActiveWorkoutBanner] sempre que houver sessão ativa fora da tela de gravação.
+ * - Consumir deep-links de notificações somente após a conclusão da fase de auth/onboarding.
+ * - Aplicar transições diferenciadas por categoria de rota (fade-through, eixo Y modal, eixo X).
+ */
 @Composable
 fun MoviClubApp(
     pendingNotificationTarget: SocialNotificationNavTarget? = null,
@@ -87,6 +99,7 @@ fun MoviClubApp(
         currentDestination.hasRoute<LoginRoute>() ||
         currentDestination.hasRoute<OnboardingRoute>()
 
+    // Só consome o alvo de notificação depois que o usuário já está em um destino autenticado.
     LaunchedEffect(pendingNotificationTarget, currentDestination) {
         val target = pendingNotificationTarget ?: return@LaunchedEffect
         if (isOnAuthScreen) return@LaunchedEffect
@@ -104,6 +117,7 @@ fun MoviClubApp(
                 }
             }
 
+            // Para abas com query string, launchSingleTop=false garante atualização do argumento `tab`.
             SocialNotificationNavTarget.Feed -> {
                 navController.navigate("social?tab=feed") {
                     popUpTo(BottomNavItem.HOME.route) {
@@ -150,6 +164,7 @@ fun MoviClubApp(
         }
     }
 
+    // Navegação padronizada para abas raiz com pilha plana ancorada em HOME (sem saveState/restoreState).
     val navigateToTopLevelTab: (String) -> Unit = { route ->
         navController.navigate(route) {
             popUpTo(BottomNavItem.HOME.route) {
@@ -248,6 +263,7 @@ fun MoviClubApp(
 private fun NavDestination.isTopLevelRoute(): Boolean =
     route?.substringBefore("?") in TOP_LEVEL_BASE_ROUTES
 
+// Destinos de foco/criação que sobem verticalmente sobre o fluxo atual (eixo Y).
 private fun NavDestination.isModalFocusRoute(): Boolean =
     hasRoute<WorkoutActiveRoute>() ||
         hasRoute<WorkoutSummaryRoute>() ||
@@ -257,6 +273,8 @@ private fun NavDestination.isModalFocusRoute(): Boolean =
 private fun NavDestination.isSplashRoute(): Boolean =
     hasRoute<SplashRoute>()
 
+// Seleciona o padrão de transição Material conforme a hierarquia entre origem e destino:
+// Splash e trocas entre abas usam fade-through; modais usam eixo Y; demais drill-downs usam eixo X.
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.moviClubEnterTransition(): EnterTransition =
     when {
         initialState.destination.isSplashRoute() ||

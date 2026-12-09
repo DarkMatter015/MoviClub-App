@@ -13,11 +13,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** Abstração reativa e síncrona de conectividade usada pelos repositórios e workers. */
 interface NetworkMonitor {
     val isOnline: Flow<Boolean>
     fun isCurrentlyOnline(): Boolean
 }
 
+/**
+ * Implementação de [NetworkMonitor] via [ConnectivityManager.NetworkCallback].
+ * Exige `NET_CAPABILITY_INTERNET` + `NET_CAPABILITY_VALIDATED` em [isCurrentlyOnline] para evitar
+ * falsos positivos em redes Wi-Fi sem saída real para a internet (ex.: captive portal).
+ */
 @Singleton
 class ConnectivityNetworkMonitor @Inject constructor(
     @ApplicationContext private val context: Context

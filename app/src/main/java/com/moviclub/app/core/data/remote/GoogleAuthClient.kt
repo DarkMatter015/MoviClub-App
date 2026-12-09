@@ -20,17 +20,31 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 
+/** Resultado tipado da solicitação de ID Token Google via Android Credential Manager. */
 sealed interface GoogleCredentialResult {
     data class Success(val idToken: String) : GoogleCredentialResult
     data object Cancelled : GoogleCredentialResult
     data class Error(val message: String) : GoogleCredentialResult
 }
 
+/**
+ * Cliente responsável por obter o ID Token Google via Jetpack [CredentialManager] para
+ * autenticação federada no FirebaseAuth (`GoogleAuthProvider.getCredential`).
+ *
+ * Exige o `Context` de uma `Activity` em [requestGoogleIdToken] para renderizar o bottom-sheet
+ * do sistema, enquanto [clearCredentialState] usa o `ApplicationContext` no logout/rollback.
+ */
 @Singleton
 class GoogleAuthClient @Inject constructor(
     @ApplicationContext private val appContext: Context
 ) {
 
+    /**
+     * Solicita um Google ID Token ao usuário em dois estágios:
+     * 1. Tenta [GetGoogleIdOption] (fluxo One Tap / contas já autorizadas ou disponíveis).
+     * 2. Se lançar [NoCredentialException] (ex.: primeira vez no aparelho ou Play Services sem
+     *    credencial silenciosa), faz fallback para [GetSignInWithGoogleOption] (botão/seletor explícito).
+     */
     suspend fun requestGoogleIdToken(activityContext: Context): GoogleCredentialResult {
         val webClientId = resolveWebClientId(activityContext)
         if (webClientId.isNullOrBlank()) {
@@ -45,6 +59,7 @@ class GoogleAuthClient @Inject constructor(
         return try {
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setServerClientId(webClientId)
+                // Permite listar qualquer conta Google do aparelho, não apenas as já vinculadas ao app.
                 .setFilterByAuthorizedAccounts(false)
                 .setAutoSelectEnabled(false)
                 .build()
@@ -59,6 +74,7 @@ class GoogleAuthClient @Inject constructor(
                     request = primaryRequest
                 )
             } catch (_: NoCredentialException) {
+                // Fallback para o seletor explícito "Sign in with Google" quando o fluxo primário não encontra credenciais.
                 val signInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
                 val fallbackRequest = GetCredentialRequest.Builder()
                     .addCredentialOption(signInOption)
@@ -71,6 +87,7 @@ class GoogleAuthClient @Inject constructor(
 
             extractIdToken(response.credential)
         } catch (e: CancellationException) {
+            // Preserva cancelamento estruturado de coroutines sem convertê-lo em erro de autenticação.
             throw e
         } catch (_: GetCredentialCancellationException) {
             GoogleCredentialResult.Cancelled
@@ -87,6 +104,7 @@ class GoogleAuthClient @Inject constructor(
         }
     }
 
+    /** Limpa o estado em cache do Credential Manager no logout ou em rollback de login parcial. */
     suspend fun clearCredentialState() {
         try {
             CredentialManager.create(appContext)
@@ -94,7 +112,7 @@ class GoogleAuthClient @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (_: ClearCredentialException) {
-            // Safe to ignore on sign-out if provider does not hold cached state.
+            // Seguro ignorar no logout caso o provedor não mantenha estado em cache.
         }
     }
 
@@ -112,6 +130,12 @@ class GoogleAuthClient @Inject constructor(
         return GoogleCredentialResult.Error("Tipo de credencial não suportado para login Google.")
     }
 
+    /**
+     * Resolve o OAuth 2.0 Web Client ID (client_type 3 do `google-services.json`).
+     *
+     * Tenta primeiro o recurso gerado automaticamente pelo plugin Google Services
+     * (`default_web_client_id`), depois lookup dinâmico e fallback manual (`google_web_client_id`).
+     */
     private fun resolveWebClientId(context: Context): String? {
         runCatching {
             context.getString(R.string.default_web_client_id).trim()

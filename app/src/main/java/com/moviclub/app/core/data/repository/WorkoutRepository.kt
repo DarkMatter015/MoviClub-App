@@ -49,6 +49,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+/**
+ * Contrato de persistência offline-first de treinos concluídos e rotinas de academia.
+ */
 interface WorkoutRepository {
     fun observeCompletedWorkouts(modality: Modality? = null): Flow<List<Workout>>
     fun observeWorkoutById(id: String): Flow<Workout?>
@@ -84,6 +87,13 @@ interface WorkoutRepository {
     suspend fun deleteUnsyncedWorkout(workoutId: String): Result<Unit>
 }
 
+/**
+ * Implementação offline-first de [WorkoutRepository].
+ *
+ * Toda criação, edição de descrição e exclusão de treino ocorre primeiro em transações locais
+ * do Room ([MoviClubDatabase]), mantendo a UI responsiva sem depender da nuvem. A sincronização
+ * remota é delegada ao [SyncScheduler] ([WorkManagerSyncScheduler]), que executa [SyncWorkoutWorker].
+ */
 @Singleton
 class WorkoutRepositoryImpl @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
@@ -178,6 +188,10 @@ class WorkoutRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Varre o histórico local de musculação (ordenado do mais recente ao mais antigo) para pré-carregar
+     * as últimas séries válidas (concluídas ou com carga editada) de cada `exerciseId`.
+     */
     override suspend fun getPreviousSetsByExerciseId(): Map<String, List<GymSetEntry>> =
         withContext(dispatchers.io) {
             val uid = resolveActiveUid() ?: return@withContext emptyMap()
@@ -205,6 +219,20 @@ class WorkoutRepositoryImpl @Inject constructor(
             previousSets
         }
 
+    /**
+     * Finaliza e persiste um treino localmente de forma atômica no Room (`database.withTransaction`).
+     *
+     * Fluxo dentro da transação:
+     * 1. **Guarda de idempotência**: se `workoutId` já estiver `COMPLETED`, retorna-o sem duplicar pontos.
+     * 2. Calcula pontos, calorias e bônus semanal (apenas 1 vez por `weekKey`).
+     * 3. Grava o treino com `status = COMPLETED` e `syncStatus = PENDING`.
+     * 4. Atualiza `user_profile` (streak, pontos do mês, liga, `profileScore` e totais),
+     *    `modality_progress` (XP/nível da modalidade) e `monthly_history`.
+     * 5. Limpa as tabelas temporárias de gravação (`recording_route_points`, `recording_intensity_samples`)
+     *    e atualiza a rotina de academia vinculada (`routineId`), se houver.
+     *
+     * O envio ao Firestore ocorre de maneira assíncrona quando o chamador invoca [enqueueSync].
+     */
     override suspend fun finalizeCompletedWorkout(
         workoutId: String,
         modality: Modality,
@@ -449,6 +477,10 @@ class WorkoutRepositoryImpl @Inject constructor(
         Result.success(savedWorkout)
     }
 
+    /**
+     * Atualiza a descrição do treino apenas se ainda não foi sincronizado (`syncStatus != SYNCED`),
+     * alinhado à regra de imutabilidade em `firestore.rules`.
+     */
     override suspend fun updateUnsyncedDescription(
         workoutId: String,
         description: String
@@ -474,10 +506,16 @@ class WorkoutRepositoryImpl @Inject constructor(
         Result.success(Unit)
     }
 
+    /** Dispara o agendamento único no WorkManager via [SyncScheduler] para enviar treinos `PENDING`. */
     override fun enqueueSync() {
         syncScheduler.enqueueWorkoutSync()
     }
 
+    /**
+     * Exclui localmente um treino ainda não sincronizado (`syncStatus != SYNCED`) e recalcula
+     * em transação Room todos os agregados derivados (streak, `profileScore`, pontos mensais,
+     * liga, XP por modalidade e `monthly_history`) a partir dos treinos restantes.
+     */
     override suspend fun deleteUnsyncedWorkout(workoutId: String): Result<Unit> =
         withContext(dispatchers.io) {
             val existing = workoutDao.getWorkoutById(workoutId)

@@ -4,6 +4,12 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Cache local das postagens do feed social (`cached_feed_posts`).
+ *
+ * Listas/mapas (`badges_json`, `reactions_json`) são armazenados em JSON para evitar tabelas
+ * auxiliares em um cache estritamente read-through.
+ */
 @Entity(tableName = "cached_feed_posts")
 data class CachedFeedPostEntity(
     @PrimaryKey

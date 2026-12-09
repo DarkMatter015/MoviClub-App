@@ -5,6 +5,12 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 
+/**
+ * Entidade Room com o progresso acumulado por modalidade (`WALKING`, `RUNNING`, `GYM`).
+ *
+ * Chave primária composta `(uid, modality)` com `ForeignKey` `CASCADE` para `user_profile`:
+ * garante que a remoção do perfil limpe automaticamente os níveis por modalidade.
+ */
 @Entity(
     tableName = "modality_progress",
     primaryKeys = ["uid", "modality"],

@@ -43,6 +43,10 @@ import com.moviclub.app.core.domain.model.GymRoutine
 import com.moviclub.app.core.domain.model.RoutineExerciseTemplate
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/**
+ * Card resumido de uma ficha de academia salva, com contagem de exercícios/séries,
+ * prévia dos primeiros itens, menu contextual (editar/excluir) e CTA direto para iniciar.
+ */
 @Composable
 fun GymRoutineCard(
     routine: GymRoutine,
@@ -134,6 +138,7 @@ fun GymRoutineCard(
             }
 
             if (routine.exercises.isNotEmpty()) {
+                // Exibe apenas os 3 primeiros exercícios na prévia para manter altura uniforme no carrossel/lista.
                 val previewText = routine.exercises
                     .take(3)
                     .joinToString(" • ") { "${it.plannedSets}× ${it.name}" }

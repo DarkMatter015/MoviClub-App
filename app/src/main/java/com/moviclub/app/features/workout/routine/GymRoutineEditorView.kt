@@ -65,6 +65,12 @@ import com.moviclub.app.core.domain.model.formatExerciseTag
 import com.moviclub.app.core.theme.MoviClubTheme
 import java.util.Locale
 
+/**
+ * Tela de criação e edição de fichas de academia.
+ *
+ * Permite definir nome, observações e montar a lista de exercícios com séries planejadas,
+ * repetições alvo e carga inicial, selecionando itens do catálogo via [ExerciseCatalogPickerSheet].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GymRoutineEditorView(
@@ -199,6 +205,7 @@ fun GymRoutineEditorView(
                     }
                 }
 
+                // Barra inferior fixa com gradiente para destacar o CTA de salvar sobre a lista rolável.
                 val backgroundColor = MaterialTheme.colorScheme.background
                 val fadeBrush = Brush.verticalGradient(
                     0.0f to Color.Transparent,
@@ -368,6 +375,7 @@ private fun RoutineExerciseEditorCard(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Mantém texto local nos campos numéricos para evitar saltos de cursor durante a digitação.
     var repsText by remember(exercise.exerciseId) {
         mutableStateOf(if (exercise.targetReps > 0) exercise.targetReps.toString() else "")
     }

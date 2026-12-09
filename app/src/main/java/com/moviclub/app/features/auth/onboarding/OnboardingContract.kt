@@ -4,12 +4,14 @@ import androidx.compose.runtime.Immutable
 import com.moviclub.app.core.domain.GameRules
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 
+/** Etapas ordenadas do fluxo inicial de onboarding. */
 enum class OnboardingStep(val index: Int, val title: String) {
     IDENTITY(0, "Identidade"),
     WEEKLY_GOAL(1, "Meta Semanal"),
     PERMISSIONS(2, "Permissões")
 }
 
+/** Estado da verificação remota de unicidade do `@username`. */
 sealed interface UsernameAvailability {
     data object Idle : UsernameAvailability
     data object InvalidFormat : UsernameAvailability

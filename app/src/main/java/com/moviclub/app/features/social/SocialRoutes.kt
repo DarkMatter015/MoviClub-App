@@ -63,6 +63,10 @@ data class SocialChatRoute(
     val friendUsername: String = ""
 )
 
+/**
+ * Registra no grafo de navegação todas as telas da camada Social:
+ * Hub Social (`social?tab={tab}`), criação de post, criação/detalhe de grupo e chat 1-a-1.
+ */
 fun NavGraphBuilder.socialGraph(navController: NavHostController) {
     composable(
         route = SOCIAL_ROUTE_PATTERN,
@@ -93,6 +97,7 @@ fun NavGraphBuilder.socialGraph(navController: NavHostController) {
     composable<CreatePostRoute> {
         CreatePostScreenRoute(
             onPostPublished = {
+                // Tenta voltar ao Hub Social já existente na pilha; caso contrário (ex.: vindo de treino), abre a aba Feed limpa.
                 val poppedToSocial = navController.popBackStack(SOCIAL_ROUTE_PATTERN, inclusive = false)
                 if (!poppedToSocial) {
                     navController.navigate("social?tab=feed") {
@@ -112,6 +117,7 @@ fun NavGraphBuilder.socialGraph(navController: NavHostController) {
     composable<CreateGroupRoute> {
         CreateGroupScreenRoute(
             onGroupCreated = { groupId ->
+                // Remove a tela de criação da pilha para que "Voltar" no detalhe retorne direto ao Hub.
                 navController.navigate(GroupDetailRoute(groupId)) {
                     popUpTo<CreateGroupRoute> { inclusive = true }
                 }
@@ -167,6 +173,10 @@ private fun SocialScreenRoute(
     )
 }
 
+/**
+ * Conector da tela de criação de postagem; gerencia o launcher da câmera e a compressão
+ * assíncrona da foto capturada para Base64 em `Dispatchers.IO`.
+ */
 @Composable
 private fun CreatePostScreenRoute(
     onPostPublished: () -> Unit,
@@ -294,6 +304,7 @@ private fun SocialChatScreenRoute(
     )
 }
 
+/** Abre o chooser nativo do Android para compartilhar textos de convite ou códigos de grupo. */
 private fun Context.launchShareSheet(text: String) {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         action = Intent.ACTION_SEND

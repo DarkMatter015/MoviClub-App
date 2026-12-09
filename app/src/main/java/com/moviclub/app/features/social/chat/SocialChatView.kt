@@ -70,6 +70,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Tela de conversa 1-a-1 com scroll automático para novas mensagens/abertura do teclado,
+ * separadores de data (`Hoje`, `Ontem`, `dd/MM/yyyy`) e reações via long-press.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SocialChatView(
@@ -82,6 +86,7 @@ fun SocialChatView(
     val listState = rememberLazyListState()
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
+    // Mantém a última mensagem visível quando novas mensagens chegam ou o teclado IME abre.
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
             listState.animateScrollToItem(uiState.messages.lastIndex)
@@ -324,6 +329,7 @@ private fun DayHeaderPill(date: LocalDate) {
     }
 }
 
+/** Bolha de mensagem com suporte a long-press para abrir o [WhatsAppReactionPopup] e badge ancorado. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatBubbleRow(

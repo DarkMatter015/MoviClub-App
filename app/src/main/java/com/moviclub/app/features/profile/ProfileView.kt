@@ -61,6 +61,10 @@ import com.moviclub.app.features.profile.components.ProfileOption
 import com.moviclub.app.features.profile.components.ProfileScoreGauge
 import com.moviclub.app.features.profile.components.ProfileSwitchRow
 
+/**
+ * Tela principal de Perfil exibindo reputação do atleta, atalhos de treino/hardware,
+ * aparência, notificações locais, privacidade no Ranking Global e saída segura da conta.
+ */
 @Composable
 fun ProfileView(
     uiState: ProfileUiState,
@@ -540,6 +544,10 @@ private fun ProfileStatItem(
     }
 }
 
+/**
+ * Diálogo de confirmação de logout que alerta sobre treinos ainda não sincronizados no Room
+ * e oferece sincronização imediata antes de limpar os dados locais.
+ */
 @Composable
 private fun SignOutConfirmationDialog(
     pendingCount: Int,

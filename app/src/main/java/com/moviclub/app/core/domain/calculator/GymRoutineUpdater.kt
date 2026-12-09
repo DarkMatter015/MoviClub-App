@@ -11,11 +11,18 @@ import com.moviclub.app.core.domain.model.RoutineExerciseTemplate
  */
 object GymRoutineUpdater {
 
+    /**
+     * Mescla os exercícios executados em uma sessão de academia dentro da ficha existente:
+     * - Atualiza séries planejadas, carga-alvo e repetições-alvo dos exercícios já presentes na ficha.
+     * - Anexa novos exercícios adicionados durante o treino (que tenham séries concluídas ou carga > 0).
+     * - Atualiza [GymRoutine.lastPerformedAt] e [GymRoutine.updatedAt].
+     */
     fun mergeWorkoutIntoRoutine(
         existing: GymRoutine,
         performedExercises: List<CompletedGymExercise>,
         performedAtMillis: Long
     ): GymRoutine {
+        // Caso o mesmo exercício apareça duplicado na sessão, prioriza a entrada com maior progresso real.
         val performedById = performedExercises
             .groupBy { it.exerciseId }
             .mapValues { (_, matches) ->
@@ -67,6 +74,8 @@ object GymRoutineUpdater {
         )
     }
 
+    // Escolhe a última série válida como referência de carga/reps para a próxima sessão (estilo Hevy),
+    // priorizando séries marcadas como concluídas e com carga informada.
     private fun selectReferenceSet(sets: List<GymSetEntry>): GymSetEntry? {
         if (sets.isEmpty()) return null
         val completed = sets.filter { it.isCompleted }

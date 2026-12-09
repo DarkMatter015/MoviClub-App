@@ -23,6 +23,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 
+/**
+ * Casca visual principal do app com barra inferior fixa nas 4 abas raiz e espaço reservado
+ * para o banner persistente de treino em andamento.
+ */
 @Composable
 fun MoviClubAppScaffold(
     navController: NavHostController = rememberNavController(),
@@ -31,6 +35,7 @@ fun MoviClubAppScaffold(
 ) {
     val backStackEntry = navController.currentBackStackEntryAsState().value
     val currentDestination = backStackEntry?.destination
+    // Remove query params (ex.: "social?tab=rankings") para reconhecer a aba raiz corretamente.
     val currentBaseRoute = currentDestination?.route?.substringBefore("?")
     val showBottomBar = currentBaseRoute in BottomNavItem.entries.map { it.route }
 
@@ -50,6 +55,10 @@ fun MoviClubAppScaffold(
                                 val liveBaseRoute = navController.currentDestination?.route?.substringBefore("?")
                                 if (liveBaseRoute == item.route) return@NavigationBarItem
 
+                                // Mantém uma pilha plana tendo HOME como âncora:
+                                // - Voltar para Início apenas desempilha até HOME.
+                                // - Trocar para outras abas limpa até HOME sem saveState/restoreState para
+                                //   evitar conflitos de estado restaurado com rotas com query params (ex.: Social).
                                 if (item == BottomNavItem.HOME) {
                                     val popped = navController.popBackStack(
                                         route = BottomNavItem.HOME.route,

@@ -57,6 +57,14 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 
+/**
+ * Componente Compose que encapsula o [MapView] do OSMDroid via [AndroidView] para exibir
+ * rotas GPS em tempo real ou resumos de treinos concluídos.
+ *
+ * Gerencia explicitamente ciclo de vida (`onResume`/`onPause`/`onDetach`), bloqueio de
+ * interceptação de toque em containers roláveis e a distinção entre pan manual do usuário e
+ * reposicionamento programático da câmera.
+ */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 fun OsmRouteMapView(
@@ -80,6 +88,7 @@ fun OsmRouteMapView(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var isUserPanning by remember { mutableStateOf(false) }
     var isUserTouching by remember { mutableStateOf(false) }
+    // Janela de proteção para impedir que animações/zoom programáticos sejam interpretados como pan manual.
     var ignoreProgrammaticScrollUntilMs by remember { mutableLongStateOf(0L) }
     var hasInitializedCamera by remember { mutableStateOf(false) }
     var lastFittedRouteSize by remember { mutableIntStateOf(0) }
@@ -118,6 +127,7 @@ fun OsmRouteMapView(
             minZoomLevel = 3.0
             maxZoomLevel = 20.0
 
+            // Impede que ScrollViews/LazyColumns pais roubem o gesto de arrastar/pinça enquanto o dedo estiver no mapa.
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN,
@@ -153,6 +163,7 @@ fun OsmRouteMapView(
         }
     }
 
+    // Sincroniza onResume/onPause do MapView legado com o LifecycleOwner do Compose.
     DisposableEffect(lifecycleOwner, mapView) {
         mapViewRef = mapView
         val observer = LifecycleEventObserver { _, event ->
@@ -228,6 +239,7 @@ fun OsmRouteMapView(
                             )
                         }
 
+                        // Aguarda o layout inicial (view.post) para que o MapView tenha dimensões válidas antes de calcular o BoundingBox.
                         geoPoints.size >= 2 -> {
                             lastFittedRouteSize = geoPoints.size
                             view.post {

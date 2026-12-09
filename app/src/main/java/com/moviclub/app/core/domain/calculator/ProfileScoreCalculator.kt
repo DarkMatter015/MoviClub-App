@@ -9,6 +9,7 @@ import java.time.ZoneId
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Detalhamento dos componentes que formam a Nota do Perfil nos últimos 30 dias. */
 data class ProfileScoreBreakdown(
     val score: Int,
     val activeDays30d: Int,
@@ -24,6 +25,7 @@ data class ProfileScoreBreakdown(
  */
 object ProfileScoreCalculator {
 
+    /** Retorna apenas a pontuação consolidada (0..100) da Nota do Perfil. */
     fun calculate(
         workouts: List<Workout>,
         today: LocalDate = LocalDate.now(),
@@ -34,11 +36,13 @@ object ProfileScoreCalculator {
         zoneId = zoneId
     ).score
 
+    /** Calcula a Nota do Perfil e seus subíndices de consistência e intensidade na janela móvel de 30 dias. */
     fun calculateBreakdown(
         workouts: List<Workout>,
         today: LocalDate = LocalDate.now(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): ProfileScoreBreakdown {
+        // Subtrai (WINDOW_DAYS - 1) para incluir o dia atual e fechar exatamente 30 dias corridos.
         val windowStartDate = today.minusDays(GameRules.PROFILE_SCORE_WINDOW_DAYS - 1L)
 
         val qualifying = workouts.mapNotNull { workout ->

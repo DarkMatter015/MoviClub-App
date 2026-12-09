@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.moviclub.app.core.domain.model.MonthlyHistoryRecord
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Bottom sheet exibindo o histórico consolidado de ligas, pontos e ranking global por mês. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonthlyHistorySheet(

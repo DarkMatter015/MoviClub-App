@@ -1,5 +1,9 @@
 package com.moviclub.app.core.sync
 
+/**
+ * Sanitiza mensagens de erro de sincronização salvas em `WorkoutEntity.lastSyncError`
+ * (incluindo registros legados com texto técnico de exceções Firebase/rede) para exibição segura na UI.
+ */
 fun sanitizeSyncErrorForUser(rawError: String?): String? {
     if (rawError.isNullOrBlank()) return null
 

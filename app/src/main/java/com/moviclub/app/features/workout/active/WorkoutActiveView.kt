@@ -77,6 +77,14 @@ import java.util.Locale
 
 private val PtBr: Locale = Locale.forLanguageTag("pt-BR")
 
+/**
+ * Tela de treino ativo.
+ *
+ * Alterna o conteúdo principal conforme a modalidade:
+ * - Outdoor (`WALKING` / `RUNNING`): cronômetro em destaque, métricas de distância/passos/pace e mapa OSM com polilinha ao vivo.
+ * - Academia (`GYM`): grade compacta de volume/séries/pontos e lista expansível estilo Hevy para registro de séries, cargas e repetições.
+ * Mantém a barra inferior flutuante com gradiente transparente sobre o conteúdo rolável.
+ */
 @Composable
 fun WorkoutActiveView(
     uiState: WorkoutActiveUiState,
@@ -116,6 +124,7 @@ fun WorkoutActiveView(
                 }
             }
 
+            // Barra inferior fixa com gradiente transparente sobreposta ao conteúdo rolável (padding inferior compensa a altura).
             ActiveWorkoutBottomBar(
                 isPaused = uiState.isPaused,
                 isFinishing = uiState.isFinishing,
@@ -126,6 +135,7 @@ fun WorkoutActiveView(
         }
     }
 
+    // Guarda anti-fraude/qualidade: alerta antes de finalizar sessões abaixo da duração mínima configurada.
     if (uiState.showShortWorkoutDialog) {
         val minMinutes = (uiState.minWorkoutSeconds / 60L).coerceAtLeast(1L)
         AlertDialog(
@@ -408,6 +418,7 @@ private fun OutdoorWorkoutContent(
             }
         }
 
+        // Mapa ao vivo acompanhando a última coordenada coletada; marcadores de início/fim ficam apenas no resumo/detalhe.
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -427,6 +438,7 @@ private fun OutdoorWorkoutContent(
             )
         }
 
+        // Espaçamento extra no rodapé para que o mapa não fique encoberto pelo ActiveWorkoutBottomBar.
         Spacer(Modifier.height(104.dp))
     }
 }
@@ -676,6 +688,10 @@ private fun PausedBadge(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Barra inferior flutuante com gradiente vertical transparente-para-fundo para manter leitura
+ * nítida dos botões de Pausar/Retomar e Finalizar sobre o mapa ou lista de exercícios.
+ */
 @Composable
 private fun ActiveWorkoutBottomBar(
     isPaused: Boolean,

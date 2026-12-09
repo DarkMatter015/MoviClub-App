@@ -2,6 +2,15 @@ package com.moviclub.app.core.data.remote.dto
 
 import com.google.firebase.Timestamp
 
+/**
+ * DTO de treino individual persistido na coleção raiz `workouts/{workoutId}` do Firestore.
+ *
+ * Regras de segurança e desserialização:
+ * - Por `firestore.rules`, documentos em `workouts` são **imutáveis após criação**
+ *   (`allow update: if false; allow delete: if false;`), tornando o `id` determinístico (UUID)
+ *   fundamental para idempotência na transação do [SyncWorkoutWorker].
+ * - Todos os campos possuem valores padrão para fornecer construtor sem argumentos ao `toObject(...)`.
+ */
 data class WorkoutDto(
     val id: String = "",
     val uid: String = "",

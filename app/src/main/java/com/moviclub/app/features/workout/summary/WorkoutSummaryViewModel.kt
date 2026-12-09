@@ -18,6 +18,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel do resumo pós-treino.
+ *
+ * Carrega o treino recém-salvo (decodificando a polilinha GPS se houver), monitora o status
+ * de rede para feedback offline-first e, ao concluir ou compartilhar no feed, persiste a
+ * descrição editada (caso ainda não sincronizado) e dispara o enfileiramento de sync.
+ */
 @HiltViewModel
 class WorkoutSummaryViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -35,6 +42,7 @@ class WorkoutSummaryViewModel @Inject constructor(
     private val _effects = Channel<WorkoutSummaryEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    // Evita múltiplos disparos de saída em toques rápidos ou duplo acionamento do BackHandler.
     private var hasCompletedExit = false
 
     init {
@@ -79,6 +87,10 @@ class WorkoutSummaryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Salva a descrição localmente (apenas se o treino ainda puder ser editado antes do sync),
+     * agenda sincronização em background e navega para criação de post ou volta à lista.
+     */
     private fun completeAndNavigate(shareToFeed: Boolean) {
         if (hasCompletedExit || _uiState.value.isSubmitting) return
         hasCompletedExit = true

@@ -12,6 +12,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+/**
+ * Módulo Hilt que vincula as abstrações de sensores e GPS às implementações Android.
+ *
+ * Mantém os rastreadores como `@Singleton` para evitar múltiplos registros simultâneos de
+ * listeners no `SensorManager` e no `FusedLocationProviderClient` durante a gravação em foreground.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class HardwareModule {

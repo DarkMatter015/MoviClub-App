@@ -14,6 +14,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/**
+ * Contrato de leitura e busca do catálogo offline de exercícios de academia.
+ */
 interface ExerciseCatalogRepository {
     suspend fun getAllExercises(): List<CatalogExercise>
     suspend fun searchExercises(
@@ -26,6 +29,12 @@ interface ExerciseCatalogRepository {
     suspend fun getExerciseById(id: String): CatalogExercise?
 }
 
+/**
+ * Implementação de [ExerciseCatalogRepository] apoiada no asset local `exercises_ptbr.json`.
+ *
+ * Usa carregamento preguiçoso com double-checked locking (`@Volatile` + `Mutex`) para decodificar
+ * o JSON apenas uma vez em memória e executa filtros/normalização de acentos em `Dispatchers.Default`.
+ */
 @Singleton
 class AssetExerciseCatalogRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -128,6 +137,7 @@ class AssetExerciseCatalogRepository @Inject constructor(
         }
     )
 
+    /** Normaliza texto removendo diacríticos (NFD) para busca insensível a acentuação e caixa. */
     private fun normalizeText(input: String): String {
         val decomposed = Normalizer.normalize(input.trim().lowercase(), Normalizer.Form.NFD)
         return DIACRITICS_REGEX.replace(decomposed, "")

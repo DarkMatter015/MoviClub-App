@@ -2,13 +2,15 @@ package com.moviclub.app.core.util
 
 import kotlin.math.roundToInt
 
+/** Coordenada geográfica simples desacoplada de tipos de mapa/Android SDK. */
 data class LatLngPoint(
     val latitude: Double,
     val longitude: Double
 )
 
 /**
- * Compacta e descompacta coordenadas GPS usando o algoritmo Google Encoded Polyline.
+ * Compacta e descompacta coordenadas GPS usando o algoritmo Google Encoded Polyline
+ * (precisão de 5 casas decimais / ~1,1m com codificação delta + VLQ Base63).
  */
 object PolylineCodec {
 

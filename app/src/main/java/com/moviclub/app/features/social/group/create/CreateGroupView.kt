@@ -46,6 +46,7 @@ import com.moviclub.app.core.domain.model.GroupVisibility
 import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.social.components.SocialOfflineBanner
 
+/** Formulário de criação de grupo com escolha de visibilidade (`Privado` ou `Público`). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateGroupView(

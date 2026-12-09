@@ -2,6 +2,15 @@ package com.moviclub.app.core.data.remote.dto
 
 import com.google.firebase.Timestamp
 
+/**
+ * DTO de entrada em rankings mensais (`monthly_rankings/{monthKey}/entries/{uid}` e
+ * `groups/{groupId}/rankings/{monthKey}/entries/{uid}`).
+ *
+ * Invariantes Firestore:
+ * - Valores padrão geram o construtor sem argumentos exigido por `toObject(...)`.
+ * - `@field:JvmField` em [isPublic] evita que o Firestore grave/leia `"public"` (regra de getter
+ *   JavaBean para `is*`), garantindo compatibilidade com o índice composto `(isPublic, points)`.
+ */
 data class RankingEntryDto(
     val uid: String = "",
     val displayName: String = "",
@@ -10,11 +19,18 @@ data class RankingEntryDto(
     val points: Int = 0,
     val workoutsCount: Int = 0,
     val league: String = "BRONZE",
+    // Preserva o campo exato "isPublic" usado nas queries indexadas e nas firestore.rules.
     @field:JvmField
     val isPublic: Boolean = true,
     val updatedAt: Timestamp = Timestamp.now()
 )
 
+/**
+ * DTO de grupo social armazenado em `groups/{groupId}`.
+ *
+ * `@field:JvmField` em [isPublic] mantém o nome literal usado nas regras de `list`
+ * (`resource.data.isPublic == true`) e nos índices compostos de busca/ordenação.
+ */
 data class GroupDto(
     val id: String = "",
     val name: String = "",
@@ -29,6 +45,10 @@ data class GroupDto(
     val createdAt: Timestamp = Timestamp.now()
 )
 
+/**
+ * DTO de resolução de código de convite em `group_invite_codes/{code}`.
+ * Permite entrar em grupos privados via `get` sem expor listagem (`allow list: if false`) de `groups`.
+ */
 data class GroupInviteCodeDto(
     val inviteCode: String = "",
     val groupId: String = "",
@@ -36,11 +56,13 @@ data class GroupInviteCodeDto(
     val createdAt: Timestamp = Timestamp.now()
 )
 
+/** DTO da subcoleção simétrica `users/{uid}/friends/{friendUid}`. */
 data class FriendLinkDto(
     val friendUid: String = "",
     val since: Timestamp = Timestamp.now()
 )
 
+/** DTO de solicitação de amizade na coleção raiz `friend_requests/{requestId}`. */
 data class FriendRequestDto(
     val id: String = "",
     val fromUid: String = "",
@@ -52,6 +74,11 @@ data class FriendRequestDto(
     val createdAt: Timestamp = Timestamp.now()
 )
 
+/**
+ * DTO de postagem no feed (`posts/{postId}`).
+ * `reactions` mapeia `uid -> nome do FeedReactionType` para que as `firestore.rules` validem
+ * que cada usuário altera apenas a própria chave em `reactions`.
+ */
 data class FeedPostDto(
     val id: String = "",
     val authorUid: String = "",
@@ -81,6 +108,7 @@ data class FeedPostDto(
     val createdAt: Timestamp = Timestamp.now()
 )
 
+/** DTO do documento de cabeçalho de conversa 1-para-1 em `chats/{chatId}` (IDs ordenados por `_`). */
 data class ChatThreadDto(
     val id: String = "",
     val participantUids: List<String> = emptyList(),
@@ -89,6 +117,7 @@ data class ChatThreadDto(
     val lastMessageAt: Timestamp = Timestamp.now()
 )
 
+/** DTO de mensagem individual na subcoleção `chats/{chatId}/messages/{messageId}`. */
 data class ChatMessageDto(
     val id: String = "",
     val chatId: String = "",

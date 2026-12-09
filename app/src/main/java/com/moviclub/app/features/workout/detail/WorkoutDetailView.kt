@@ -81,6 +81,13 @@ import com.moviclub.app.features.workout.components.formatPaceMinPerKm
 import com.moviclub.app.features.workout.components.formatShortDateTime
 import com.moviclub.app.features.workout.components.formatVolumeKg
 
+/**
+ * Tela de detalhe de um treino concluído.
+ *
+ * Exibe mapa OSM com marcadores de início/fim (modalidades outdoor), grade de métricas,
+ * breakdown completo dos exercícios/séries de academia, descrição e card de status de sync.
+ * Ações de editar/excluir e reenviar ficam disponíveis apenas enquanto `canEditOrDelete` for verdadeiro.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutDetailView(
@@ -130,6 +137,7 @@ fun WorkoutDetailView(
                     }
                 },
                 actions = {
+                    // Regra offline-only: oculta menu de edição/exclusão assim que o treino sincroniza na nuvem.
                     if (workout != null && workout.canEditOrDelete) {
                         Box {
                             IconButton(onClick = { menuExpanded = true }) {
@@ -568,6 +576,7 @@ private fun SyncStatusDetailCard(
                 }
             }
 
+            // Botão manual de reenvio exibido apenas para treinos ainda não sincronizados (PENDING/FAILED/SYNCING).
             if (workout.canEditOrDelete) {
                 OutlinedButton(
                     onClick = onRetrySync,

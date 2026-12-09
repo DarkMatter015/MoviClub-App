@@ -11,6 +11,13 @@ import com.moviclub.app.core.data.local.entity.CachedGroupEntity
 import com.moviclub.app.core.data.local.entity.CachedRankingEntryEntity
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * DAO de cache local para funcionalidades sociais (amigos, grupos, rankings, feed e chat).
+ *
+ * Adota o padrão `replace*` em `@Transaction` (limpeza + upsert em lote) para garantir que
+ * atualizações completas vindas do Firestore não deixem registros órfãos ou estados parciais
+ * visíveis para os coletores de `Flow`.
+ */
 @Dao
 interface SocialCacheDao {
 
@@ -23,6 +30,7 @@ interface SocialCacheDao {
     @Query("DELETE FROM cached_friends")
     suspend fun clearFriends()
 
+    /** Substitui atomicamente a lista de amigos em cache sem emitir estado intermediário vazio. */
     @Transaction
     suspend fun replaceFriends(entities: List<CachedFriendEntity>) {
         clearFriends()
@@ -34,12 +42,14 @@ interface SocialCacheDao {
     @Query("SELECT * FROM cached_groups WHERE is_member = 1 ORDER BY name ASC")
     fun observeMyGroups(): Flow<List<CachedGroupEntity>>
 
+    /** Lista os IDs dos grupos do usuário usados no fan-out de ranking do [SyncWorkoutWorker]. */
     @Query("SELECT group_id FROM cached_groups WHERE is_member = 1")
     suspend fun getMyGroupIds(): List<String>
 
     @Upsert
     suspend fun upsertGroups(entities: List<CachedGroupEntity>)
 
+    /** Remove um grupo específico do cache (ex.: quando o servidor retorna `NOT_FOUND`/`PERMISSION_DENIED`). */
     @Query("DELETE FROM cached_groups WHERE group_id = :groupId")
     suspend fun deleteGroupById(groupId: String)
 

@@ -43,6 +43,13 @@ import com.moviclub.app.core.domain.model.SocialGroup
 import com.moviclub.app.core.domain.model.WeeklyGoalType
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/**
+ * Conteúdo da aba Rankings & Grupos.
+ *
+ * Alterna entre escopos de ranking (`MY_LEAGUE`, `GLOBAL`, `FRIENDS`) e a seção de `GROUPS`.
+ * Quando o usuário está fora do pódio (posição > 3) e sua linha sai da viewport da lista,
+ * fixa uma barra flutuante no rodapé com sua posição e pontuação atual.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RankingsTabContent(
@@ -74,6 +81,7 @@ fun RankingsTabContent(
     val currentUserEntry = remember(entries, currentUid) {
         entries.firstOrNull { it.uid == currentUid }
     }
+    // Exibe barra fixa no rodapé quando o usuário está abaixo do top 3 e fora da área visível.
     val showStickyUserRow by remember(listState, entries, currentUid, selectedScope) {
         derivedStateOf {
             if (selectedScope == RankingScope.GROUPS) return@derivedStateOf false

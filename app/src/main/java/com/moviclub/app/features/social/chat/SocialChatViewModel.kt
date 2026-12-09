@@ -22,6 +22,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel do chat 1-a-1 com um amigo.
+ *
+ * Registra o `friendUid` ativo em [SocialNotificationMonitor] enquanto a tela está aberta
+ * para suprimir notificações redundantes da conversa atual, e combina mensagens do cache Room
+ * com dados atualizados do amigo (streak efetivo e treino no dia).
+ */
 @HiltViewModel
 class SocialChatViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -37,6 +44,7 @@ class SocialChatViewModel @Inject constructor(
     private val initialUsername: String = savedStateHandle.get<String>("friendUsername").orEmpty()
 
     init {
+        // Suprime notificações locais deste chat enquanto o usuário estiver com a conversa aberta.
         socialNotificationMonitor.setActiveChatFriendUid(friendUid)
     }
 
@@ -108,6 +116,10 @@ class SocialChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Limpa o campo otimisticamente ao enviar e restaura o texto caso a chamada remota falhe,
+     * evitando perda da mensagem digitada.
+     */
     private fun sendMessage() {
         val text = inputState.value.messageInput.trim()
         if (text.isEmpty() || inputState.value.isSending) return
@@ -127,6 +139,7 @@ class SocialChatViewModel @Inject constructor(
         }
     }
 
+    /** Fecha o popup de reações e alterna a reação escolhida para a mensagem no Firestore/Room. */
     private fun toggleReaction(messageId: String, reaction: ChatReactionType) {
         inputState.update { it.copy(activeReactionTargetMessageId = null) }
         if (!networkMonitor.isCurrentlyOnline()) {

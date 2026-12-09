@@ -56,6 +56,13 @@ import com.moviclub.app.features.training.components.WorkoutHistoryItem
 private const val CONTENT_TYPE_HISTORY = "history"
 private const val CONTENT_TYPE_ROUTINE = "gym_routine"
 
+/**
+ * Tela principal da aba Treinos.
+ *
+ * Organiza em um único `LazyColumn` os cards horizontais de modalidade/nível, a lista contextual
+ * de fichas de academia (exibida apenas quando [Modality.GYM] está selecionada), o resumo de
+ * métricas por período e o histórico filtrável de treinos.
+ */
 @Composable
 fun TrainingView(
     uiState: TrainingUiState,
@@ -77,6 +84,7 @@ fun TrainingView(
             )
         }
 
+        // Seção de fichas personalizadas é exibida contextualmente apenas na modalidade Academia.
         if (uiState.selectedModality == Modality.GYM) {
             item(key = "gym_routines_header") {
                 GymRoutinesHeader(
@@ -155,6 +163,7 @@ fun TrainingView(
         }
     }
 
+    // Confirmação modal antes de remover a ficha; treinos já concluídos não são afetados.
     val pendingDelete = uiState.routineToDelete
     if (pendingDelete != null) {
         AlertDialog(

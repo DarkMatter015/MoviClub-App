@@ -22,6 +22,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da tela de detalhes de grupo.
+ *
+ * Carrega metadados e ranking do grupo para o mês atual ou anterior (`GroupCycleTab`),
+ * expõe compartilhamento do código de convite e gerencia ações de dono (editar/encerrar)
+ * ou de membro (sair do grupo).
+ */
 @HiltViewModel
 class GroupDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -111,6 +118,7 @@ class GroupDetailViewModel @Inject constructor(
         }
     }
 
+    /** Busca metadados do grupo e ranking do ciclo [cycle] (`YYYY-MM`). */
     private fun loadDetail(cycle: GroupCycleTab = internalState.value.selectedCycle) {
         if (!networkMonitor.isCurrentlyOnline()) {
             internalState.update { it.copy(isLoading = false) }
@@ -147,6 +155,7 @@ class GroupDetailViewModel @Inject constructor(
         viewModelScope.launch { _effects.send(GroupDetailEffect.LaunchShareCode(text)) }
     }
 
+    /** Persiste novo nome/descrição do grupo (apenas dono) e recarrega os detalhes atualizados. */
     private fun submitEditGroup() {
         if (!networkMonitor.isCurrentlyOnline()) {
             sendMessage("Conecte-se à internet para editar o grupo.")
@@ -168,6 +177,7 @@ class GroupDetailViewModel @Inject constructor(
         }
     }
 
+    /** Remove o usuário atual do grupo e navega de volta em caso de sucesso. */
     private fun confirmLeaveGroup() {
         viewModelScope.launch {
             internalState.update { it.copy(isMutating = true) }
@@ -179,6 +189,7 @@ class GroupDetailViewModel @Inject constructor(
         }
     }
 
+    /** Encerra o grupo permanentemente (exclusivo do dono) e fecha a tela ao concluir. */
     private fun confirmDeleteGroup() {
         viewModelScope.launch {
             internalState.update { it.copy(isMutating = true) }

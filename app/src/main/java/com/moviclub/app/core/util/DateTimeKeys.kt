@@ -6,6 +6,10 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.WeekFields
 
+/**
+ * Utilitário centralizado para geração de chaves temporais padronizadas (`YYYY-MM`, `YYYY-MM-DD`
+ * e semana ISO `YYYY-Www`) usadas em agregações de ranking, histórico mensal e metas semanais.
+ */
 object DateTimeKeys {
     fun currentMonthKey(zoneId: ZoneId = ZoneId.systemDefault()): String =
         YearMonth.now(zoneId).toString()
@@ -26,6 +30,10 @@ object DateTimeKeys {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String = weekKeyFromLocalDate(Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate())
 
+    /**
+     * Calcula a ofensiva efetivamente vigente para exibição sem alterar o banco local:
+     * se o último treino foi anterior a ontem, a sequência já expirou e retorna 0.
+     */
     fun effectiveStreak(
         currentStreak: Int,
         lastWorkoutDate: String?,

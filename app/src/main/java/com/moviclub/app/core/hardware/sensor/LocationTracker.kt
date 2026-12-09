@@ -17,6 +17,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
+/** Estado atual da aquisição de sinal GPS durante o rastreamento de rota. */
 enum class GpsSignalStatus {
     PERMISSION_DENIED,
     PROVIDER_DISABLED,
@@ -25,6 +26,7 @@ enum class GpsSignalStatus {
     LOW_ACCURACY
 }
 
+/** Leitura normalizada de posição e qualidade do sinal vinda do Fused Location Provider. */
 data class LocationReading(
     val latitude: Double? = null,
     val longitude: Double? = null,
@@ -34,11 +36,18 @@ data class LocationReading(
     val status: GpsSignalStatus = GpsSignalStatus.SEARCHING
 )
 
+/** Abstração reativa para verificação de provedor e fluxo contínuo de localização. */
 interface LocationTracker {
     fun isLocationProviderEnabled(): Boolean
     fun observeLocation(hasLocationPermission: Boolean): Flow<LocationReading>
 }
 
+/**
+ * Implementação baseada no Google Fused Location Provider com alta precisão.
+ *
+ * Emite estados explícitos de erro ([GpsSignalStatus.PERMISSION_DENIED], [GpsSignalStatus.PROVIDER_DISABLED])
+ * e classifica cada coordenada recebida em precisa ou baixa acurácia conforme [GameRules.GPS_MAX_ACCURACY_METERS].
+ */
 @Singleton
 class AndroidLocationTracker @Inject constructor(
     @param:ApplicationContext private val context: Context

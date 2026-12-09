@@ -26,6 +26,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da tela de treino ativo.
+ *
+ * Faz a ponte entre o [WorkoutSessionManager] (estado persistente da sessão em andamento)
+ * e a UI, aplicando a regra de duração mínima antes de finalizar e gerenciando a edição
+ * em tempo real de séries/cargas e busca no catálogo de exercícios durante treinos de academia.
+ */
 @HiltViewModel
 class WorkoutActiveViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -39,6 +46,7 @@ class WorkoutActiveViewModel @Inject constructor(
     )
     private val initialRoutineId: String? = savedStateHandle.get<String>("routineId")
 
+    // Em builds DEBUG a duração mínima é reduzida (60s) para facilitar testes manuais de ponta a ponta.
     private val minWorkoutSeconds: Long = if (BuildConfig.DEBUG) {
         GameRules.DEBUG_MINIMUM_WORKOUT_SECONDS
     } else {
@@ -85,6 +93,10 @@ class WorkoutActiveViewModel @Inject constructor(
         )
     )
 
+    /**
+     * Garante que exista uma sessão ativa no [WorkoutSessionManager]; se o usuário retornou a um
+     * treino minimizado, apenas atualiza as flags de permissão sem reiniciar a sessão.
+     */
     fun ensureSessionStarted(
         hasLocationPermission: Boolean,
         hasActivityPermission: Boolean
@@ -183,6 +195,10 @@ class WorkoutActiveViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Valida a duração mínima ativa antes de persistir o treino: treinos abaixo de [minWorkoutSeconds]
+     * abrem o diálogo de confirmação para continuar gravando ou descartar sem pontuar.
+     */
     private fun handleRequestFinish() {
         val current = workoutSessionManager.session.value ?: return
         if (localState.value.isFinishing) return
@@ -221,6 +237,10 @@ class WorkoutActiveViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Adiciona um exercício do catálogo à sessão atual pré-preenchendo carga e repetições
+     * com base no último registro histórico do usuário (fallback: 1 série 0 kg × 10 reps).
+     */
     private fun addGymExercise(exercise: CatalogExercise) {
         localState.update { it.copy(isPickerOpen = false) }
         viewModelScope.launch {
@@ -303,6 +323,7 @@ class WorkoutActiveViewModel @Inject constructor(
         }
     }
 
+    /** Remove a série e renumera `setNumber` sequencialmente (1..N) para manter consistência visual. */
     private fun removeSet(exerciseIndex: Int, setIndex: Int) {
         updateExercise(exerciseIndex) { exercise ->
             if (setIndex !in exercise.sets.indices) {
@@ -357,6 +378,7 @@ class WorkoutActiveViewModel @Inject constructor(
         }
     }
 
+    /** Cancela a busca anterior no catálogo para evitar race condition com respostas fora de ordem. */
     private fun refreshCatalogSearch() {
         catalogSearchJob?.cancel()
         catalogSearchJob = viewModelScope.launch {

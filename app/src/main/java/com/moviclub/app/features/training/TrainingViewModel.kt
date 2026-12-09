@@ -23,6 +23,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da aba Treinos.
+ *
+ * Combina os fluxos reativos de treinos concluídos e fichas de academia do [WorkoutRepository]
+ * com seleções locais (modalidade, período de estatísticas, filtro de histórico e confirmação
+ * de exclusão) para derivar o [TrainingUiState].
+ */
 @HiltViewModel
 class TrainingViewModel @Inject constructor(
     private val workoutRepository: WorkoutRepository
@@ -31,6 +38,7 @@ class TrainingViewModel @Inject constructor(
     private var zoneId: ZoneId = ZoneId.systemDefault()
     private var todayProvider: () -> LocalDate = { LocalDate.now(zoneId) }
 
+    /** Construtor auxiliar para injeção determinística de fuso horário e data atual em testes unitários. */
     constructor(
         workoutRepository: WorkoutRepository,
         zoneId: ZoneId,
@@ -45,6 +53,7 @@ class TrainingViewModel @Inject constructor(
     private val historyFilter = MutableStateFlow(HistoryFilter.ALL)
     private val routineToDelete = MutableStateFlow<GymRoutine?>(null)
 
+    // Canal BUFFERED garante entrega única de efeitos de navegação sem perda durante trocas de configuração.
     private val effects = Channel<TrainingEffect>(Channel.BUFFERED)
     val effect: Flow<TrainingEffect> = effects.receiveAsFlow()
 
@@ -122,6 +131,7 @@ class TrainingViewModel @Inject constructor(
         viewModelScope.launch { effects.send(effect) }
     }
 
+    /** Constrói o estado derivado recalculando níveis por modalidade, estatísticas do período e histórico filtrado. */
     private fun buildState(
         allWorkouts: List<Workout>,
         routines: List<GymRoutine>,
@@ -152,6 +162,7 @@ class TrainingViewModel @Inject constructor(
     /** Início (epoch millis) do período selecionado; `null` = sem limite (Total). */
     private fun periodStartMillis(period: StatsPeriod): Long? {
         val date = todayProvider()
+        // Semana inicia na segunda-feira às 00:00 no fuso configurado; Mês inicia no dia 1.
         val start = when (period) {
             StatsPeriod.WEEK -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             StatsPeriod.MONTH -> date.withDayOfMonth(1)

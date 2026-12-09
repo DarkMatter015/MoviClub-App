@@ -17,6 +17,13 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/**
+ * Pipeline de captura, compactação e decodificação em cache de fotos de treino.
+ *
+ * As imagens de posts do feed são armazenadas diretamente como Base64 no documento do Firestore;
+ * por isso a compressão limita dimensões e tamanho final (~110 KB) para caber com folga no
+ * limite de 1 MB por documento e economizar banda.
+ */
 object WorkoutPhotoCompressor {
     private const val CAMERA_CACHE_DIR = "camera_photos"
     private const val MAX_DIMENSION_PX = 720
@@ -24,8 +31,10 @@ object WorkoutPhotoCompressor {
     private const val FALLBACK_JPEG_QUALITY = 55
     private const val MAX_BYTES_TARGET = 110_000
 
+    // Cache LRU em memória para evitar re-decodificar Base64 durante o scroll do feed.
     private val decodedBitmapCache = LruCache<String, ImageBitmap>(24)
 
+    /** Cria um arquivo temporário no cache interno e expõe sua `content://` URI via FileProvider para a câmera. */
     fun createTempCameraPhotoUri(context: Context): Uri {
         val photosDir = File(context.cacheDir, CAMERA_CACHE_DIR).apply { mkdirs() }
         val photoFile = File(photosDir, "workout_${UUID.randomUUID()}.jpg")
@@ -36,6 +45,12 @@ object WorkoutPhotoCompressor {
         )
     }
 
+    /**
+     * Compacta uma foto de URI em string Base64 JPEG:
+     * 1) Lê apenas os bounds para calcular `inSampleSize` sem estourar memória.
+     * 2) Corrige orientação via tag EXIF e redimensiona para no máximo [MAX_DIMENSION_PX].
+     * 3) Aplica fallback de qualidade JPEG caso o buffer ultrapasse [MAX_BYTES_TARGET].
+     */
     fun compressUriToBase64(context: Context, uri: Uri): String? {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -78,6 +93,7 @@ object WorkoutPhotoCompressor {
         return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
+    /** Decodifica uma string Base64 em [ImageBitmap] reutilizando o [decodedBitmapCache] quando possível. */
     fun decodeBase64ToImageBitmap(cacheKey: String, base64: String): ImageBitmap? {
         if (base64.isBlank()) return null
         decodedBitmapCache.get(cacheKey)?.let { return it }

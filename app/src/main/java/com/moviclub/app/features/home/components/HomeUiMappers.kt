@@ -86,6 +86,10 @@ internal val Modality.homeIcon: ImageVector
         Modality.GYM -> Icons.Outlined.FitnessCenter
     }
 
+/**
+ * Resolve a precedência visual do indicador de nuvem da Home:
+ * sincronização ativa > offline > erro > pendência > tudo sincronizado.
+ */
 internal fun resolveHomeSyncDisplayStatus(
     isOnline: Boolean,
     isSyncing: Boolean,
@@ -99,6 +103,7 @@ internal fun resolveHomeSyncDisplayStatus(
     else -> HomeSyncDisplayStatus.SYNCED
 }
 
+/** Formata o timestamp da última sincronização de treinos de forma relativa ao dia atual. */
 internal fun formatLastSyncLabel(
     epochMillis: Long,
     zoneId: ZoneId = ZoneId.systemDefault()

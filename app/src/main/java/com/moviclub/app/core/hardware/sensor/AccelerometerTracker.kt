@@ -15,12 +15,14 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
+/** Origem física/processada usada para obter aceleração linear sem gravidade. */
 enum class AccelerometerSource {
     LINEAR_ACCELERATION,
     ACCELEROMETER_HIGH_PASS,
     UNAVAILABLE
 }
 
+/** Amostra filtrada de aceleração nos 3 eixos e sua magnitude resultante (m/s²). */
 data class AccelerometerReading(
     val x: Float = 0f,
     val y: Float = 0f,
@@ -30,11 +32,19 @@ data class AccelerometerReading(
     val sensorName: String? = null
 )
 
+/** Abstração reativa para leitura de intensidade de movimento via acelerômetro. */
 interface AccelerometerTracker {
     fun activeSource(): AccelerometerSource
     fun observeReadings(): Flow<AccelerometerReading>
 }
 
+/**
+ * Implementação Android do [AccelerometerTracker].
+ *
+ * Prioriza o sensor virtual [Sensor.TYPE_LINEAR_ACCELERATION] (já compensado por giroscópio/gravidade);
+ * em aparelhos sem ele, aplica um filtro passa-alta sobre [Sensor.TYPE_ACCELEROMETER] seguido
+ * de suavização exponencial e zona morta para zerar micro-vibrações em repouso.
+ */
 @Singleton
 class AndroidAccelerometerTracker @Inject constructor(
     @param:ApplicationContext private val context: Context
@@ -105,6 +115,7 @@ class AndroidAccelerometerTracker @Inject constructor(
                 val rawZ: Float
 
                 if (source == AccelerometerSource.ACCELEROMETER_HIGH_PASS) {
+                    // Estima a componente estática da gravidade via filtro passa-baixa e subtrai do bruto.
                     if (!gravityInitialized) {
                         gravity[0] = event.values[0]
                         gravity[1] = event.values[1]
@@ -141,6 +152,7 @@ class AndroidAccelerometerTracker @Inject constructor(
 
                 val rawMagnitude = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat()
                 val isBelowFloor = rawMagnitude < GameRules.ACCELEROMETER_MAGNITUDE_DEADZONE
+                // Suprime emissões consecutivas de zero para economizar recomposições/CPU em repouso.
                 if (isBelowFloor && lastWasZero) return
                 lastWasZero = isBelowFloor
 

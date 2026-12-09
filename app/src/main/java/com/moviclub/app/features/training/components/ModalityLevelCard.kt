@@ -29,6 +29,10 @@ import com.moviclub.app.core.domain.model.Modality
 import com.moviclub.app.core.domain.model.ModalityProgress
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/**
+ * Card selecionável de modalidade com nível atual, barra de progresso de XP,
+ * multiplicador de pontuação e ícones dos sensores utilizados.
+ */
 @Composable
 fun ModalityLevelCard(
     progress: ModalityProgress,
@@ -40,6 +44,7 @@ fun ModalityLevelCard(
     Card(
         onClick = onClick,
         modifier = modifier.semantics {
+            // Expõe semântica de seleção única para leitores de tela (TalkBack).
             selected = isSelected
             role = Role.RadioButton
         },

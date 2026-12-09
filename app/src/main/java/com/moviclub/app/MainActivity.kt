@@ -26,15 +26,25 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
+/**
+ * Ponto de entrada Hilt da Activity principal para ler preferências de tema antes
+ * da composição completa do grafo de navegação.
+ */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface MainActivityEntryPoint {
     fun userPreferencesDataStore(): UserPreferencesDataStore
 }
 
+/**
+ * Activity única do aplicativo, responsável por:
+ * - Instalar a SplashScreen nativa e configurar o modo edge-to-edge reativo ao tema do usuário.
+ * - Capturar e repassar alvos de deep-link vindos de notificações locais (cold start e `onNewIntent`).
+ */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    // Estado observado pelo Compose para disparar navegação após o usuário sair das telas de auth.
     private var pendingNotificationTarget by mutableStateOf<SocialNotificationNavTarget?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +70,8 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
             }
 
+            // Reaplica o estilo dos ícones das barras do sistema sempre que o tema efetivo muda,
+            // mantendo transparência total para o layout edge-to-edge.
             DisposableEffect(darkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (darkTheme) {
@@ -91,6 +103,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Com launchMode singleTop/clearTop, novos cliques em notificações chegam aqui sem recriar a Activity.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

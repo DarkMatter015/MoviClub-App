@@ -158,6 +158,10 @@ object MoviClubTheme {
         @Composable @ReadOnlyComposable get() = LocalMoviClubTelemetry.current
 }
 
+/**
+ * Tema raiz do MoviClub baseado em Material 3 com extensão de cores semânticas ([MoviClubExtendedColors])
+ * e estilos de telemetria tabular ([MoviClubTelemetryTypography]).
+ */
 @Composable
 fun MoviClubTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

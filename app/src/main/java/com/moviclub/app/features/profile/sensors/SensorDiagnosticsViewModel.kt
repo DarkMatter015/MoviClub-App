@@ -23,6 +23,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * ViewModel da tela de diagnóstico ao vivo e calibração de sensores.
+ *
+ * Conecta fluxos em tempo real do acelerômetro, detector/contador de passos (com fallback por picos
+ * de aceleração ajustado pela [SensorSensitivity]) e GPS, reiniciando coletores automaticamente
+ * quando permissões de runtime ou configurações de sensibilidade mudam.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SensorDiagnosticsViewModel @Inject constructor(
@@ -32,6 +39,8 @@ class SensorDiagnosticsViewModel @Inject constructor(
     private val userRepository: UserRepository
 ) : ViewModel() {
 
+    // O `refreshTick` força reemissão mesmo que os booleanos de permissão não mudem, permitindo
+    // reativar o coletor de localização quando o usuário retorna após ligar o GPS nas Configurações.
     private data class PermissionSnapshot(
         val hasActivityRecognition: Boolean = false,
         val hasLocation: Boolean = false,
@@ -66,6 +75,8 @@ class SensorDiagnosticsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            // Conta eventos individuais de passo para o teste ao vivo; reinicia a inscrição quando a
+            // permissão ACTIVITY_RECOGNITION muda para alternar entre hardware e fallback sem restart.
             permissionsState
                 .map { it.hasActivityRecognition }
                 .distinctUntilChanged()

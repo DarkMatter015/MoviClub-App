@@ -47,6 +47,10 @@ import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.social.components.FeedPostCard
 import com.moviclub.app.features.social.components.SocialOfflineBanner
 
+/**
+ * Tela de criação/compartilhamento de treino no Feed com seleção de treino ou presets de debug,
+ * visibilidade (`Público`/`Amigos`), captura de foto pela câmera, legenda e prévia ao vivo do card.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreatePostView(

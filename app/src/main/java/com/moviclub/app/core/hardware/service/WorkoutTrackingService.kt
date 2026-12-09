@@ -32,6 +32,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/**
+ * Foreground Service responsável por manter a coleta de sensores/GPS viva em segundo plano
+ * durante um treino ativo e exibir a notificação persistente (promovida como Live Update no Android 16).
+ */
 @AndroidEntryPoint
 class WorkoutTrackingService : Service() {
 
@@ -84,6 +88,7 @@ class WorkoutTrackingService : Service() {
     private fun startObservingSession() {
         if (sessionObserverJob?.isActive == true) return
         sessionObserverJob = serviceScope.launch {
+            // Evita encerramento imediato se o serviço iniciar milissegundos antes de `startSession` emitir.
             workoutSessionManager.session.collectLatest { session ->
                 if (session != null) {
                     hasObservedActiveSession = true
@@ -109,6 +114,8 @@ class WorkoutTrackingService : Service() {
         }
     }
 
+    // Garante chamada imediata a startForeground para cumprir o contrato de tempo do Android,
+    // com fallback sem tipo explícito caso alguma permissão tenha sido revogada em runtime.
     private fun ensureForegroundStarted(session: ActiveWorkoutSession?) {
         val notification = buildNotification(session)
         val foregroundType = resolveForegroundServiceType(session?.modality)
@@ -134,6 +141,8 @@ class WorkoutTrackingService : Service() {
         }
     }
 
+    // Deduplica chamadas ao NotificationManager quando os valores visíveis não mudaram
+    // (ex.: distância varia < 10m e mesmo segundo), evitando throttling do sistema.
     private fun updateNotification(session: ActiveWorkoutSession) {
         val stateKey = buildNotificationStateKey(session)
         if (!isForegroundStarted) {
@@ -164,6 +173,10 @@ class WorkoutTrackingService : Service() {
         stopSelf()
     }
 
+    /**
+     * Resolve dinamicamente a máscara de ForegroundServiceType conforme modalidade, SDK e
+     * permissões efetivamente concedidas no momento do start (obrigatório no Android 14+).
+     */
     private fun resolveForegroundServiceType(modality: Modality?): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return 0
@@ -267,6 +280,7 @@ class WorkoutTrackingService : Service() {
 
         // Android 16 Live Update (standard style): ongoing + requestPromotedOngoing + title,
         // no custom RemoteViews, not colorized, not a group summary.
+        // Mantém estilo padrão + setShortCriticalText para promoção na barra de status/AOD no Android 16+.
         return NotificationCompat.Builder(this, LocalNotificationHelper.CHANNEL_WORKOUT_TRACKING)
             .setSmallIcon(R.drawable.ic_moviclub_logo)
             .setColor(accentColor)

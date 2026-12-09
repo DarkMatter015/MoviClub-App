@@ -8,6 +8,13 @@ import com.moviclub.app.core.data.local.entity.MonthlyHistoryEntity
 import com.moviclub.app.core.data.local.entity.UserProfileEntity
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * DAO de acesso ao perfil do atleta, progresso por modalidade e histórico mensal no Room.
+ *
+ * A UI observa este DAO reativamente (`Flow`), enquanto atualizações vêm tanto de ações locais
+ * imediatas (ex.: finalizar treino em [WorkoutRepositoryImpl]) quanto da hidratação remota
+ * (login/restauração em [AuthRepositoryImpl]).
+ */
 @Dao
 interface UserDao {
 
@@ -17,12 +24,14 @@ interface UserDao {
     @Query("SELECT * FROM user_profile WHERE uid = :uid LIMIT 1")
     suspend fun getProfile(uid: String): UserProfileEntity?
 
+    /** Usado na troca de conta para detectar se há dados residuais de outro `uid` no Room. */
     @Query("SELECT uid FROM user_profile LIMIT 1")
     suspend fun getAnyStoredUid(): String?
 
     @Upsert
     suspend fun upsertProfile(entity: UserProfileEntity)
 
+    /** Atualiza apenas campos de identidade preservando estatísticas, streak e metas locais. */
     @Query(
         "UPDATE user_profile SET display_name = :displayName, username = :username, " +
             "updated_at = :updatedAt WHERE uid = :uid"

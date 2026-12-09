@@ -43,27 +43,35 @@ import com.moviclub.app.features.workout.summary.WorkoutSummaryViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+/** Rota tipada para a sessão de treino em andamento; `routineId` é opcional (apenas Academia). */
 @Serializable
 data class WorkoutActiveRoute(
     val modality: String,
     val routineId: String? = null
 )
 
+/** Rota tipada do editor de fichas de academia (`routineId == null` cria nova ficha). */
 @Serializable
 data class GymRoutineEditorRoute(
     val routineId: String? = null
 )
 
+/** Rota tipada do resumo pós-treino após finalização bem-sucedida. */
 @Serializable
 data class WorkoutSummaryRoute(
     val workoutId: String
 )
 
+/** Rota tipada de visualização detalhada de um treino salvo no histórico. */
 @Serializable
 data class WorkoutDetailRoute(
     val workoutId: String
 )
 
+/**
+ * Registra todas as telas do fluxo de treino (`WorkoutActiveRoute`, `GymRoutineEditorRoute`,
+ * `WorkoutSummaryRoute` e `WorkoutDetailRoute`) no grafo de navegação.
+ */
 fun NavGraphBuilder.workoutGraph(
     navController: NavHostController,
     onNavigateToCreatePost: (workoutId: String) -> Unit
@@ -75,6 +83,7 @@ fun NavGraphBuilder.workoutGraph(
             routineId = route.routineId,
             onMinimize = { navController.popBackStack() },
             onFinished = { workoutId ->
+                // Remove WorkoutActiveRoute da pilha para impedir que o usuário retorne a uma sessão já encerrada.
                 navController.navigate(WorkoutSummaryRoute(workoutId = workoutId)) {
                     popUpTo<WorkoutActiveRoute> { inclusive = true }
                 }
@@ -104,6 +113,13 @@ fun NavGraphBuilder.workoutGraph(
     }
 }
 
+/**
+ * Conector da tela de treino ativo.
+ *
+ * Responsável por solicitar permissões pendentes (incluindo `POST_NOTIFICATIONS` no Android 13+
+ * para a notificação persistente do foreground service), iniciar/atualizar o
+ * [WorkoutTrackingService] e coordenar efeitos de minimizar, descartar ou finalizar o treino.
+ */
 @Composable
 private fun WorkoutActiveScreenRoute(
     modality: Modality,
@@ -121,8 +137,10 @@ private fun WorkoutActiveScreenRoute(
     val currentOnFinished by rememberUpdatedState(onFinished)
     val currentOnDiscarded by rememberUpdatedState(onDiscarded)
 
+    // Garante que o prompt de permissão dispare no máximo uma vez por instância/sessão aberta.
     var requestedPermissions by rememberSaveable(modality, routineId) { mutableStateOf(false) }
 
+    // Inicia ou reanexa a sessão no gerenciador e sobe o foreground service para manter sensores em segundo plano.
     val startOrRefreshSession: () -> Unit = {
         val hasLocation = context.hasLocationPermission()
         val hasActivity = context.hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
@@ -153,6 +171,7 @@ private fun WorkoutActiveScreenRoute(
         }
     }
 
+    // O botão Voltar do sistema apenas minimiza a tela mantendo a sessão e o serviço ativos.
     BackHandler {
         viewModel.onAction(WorkoutActiveAction.Minimize)
     }
@@ -162,6 +181,7 @@ private fun WorkoutActiveScreenRoute(
             when (effect) {
                 WorkoutActiveEffect.Minimized -> currentOnMinimize()
                 is WorkoutActiveEffect.Finished -> {
+                    // Encerra o foreground service somente quando a sessão termina ou é descartada.
                     WorkoutTrackingService.stop(context)
                     currentOnFinished(effect.workoutId)
                 }
@@ -227,6 +247,7 @@ private fun WorkoutSummaryScreenRoute(
     val currentOnNavigateToCreatePost by rememberUpdatedState(onNavigateToCreatePost)
     val currentOnDone by rememberUpdatedState(onDone)
 
+    // Intercepta o Voltar do sistema para garantir persistência da descrição e enfileiramento de sync.
     BackHandler {
         viewModel.onAction(WorkoutSummaryAction.ConfirmDone)
     }
@@ -282,6 +303,10 @@ private fun WorkoutDetailScreenRoute(
     )
 }
 
+/**
+ * Permissões solicitadas na entrada de [WorkoutActiveScreenRoute]: sensores de movimento/GPS
+ * para modalidades outdoor e notificação para o foreground service no Android 13+.
+ */
 private fun requiredPermissionsFor(modality: Modality): List<String> = buildList {
     if (modality.usesLocation) {
         add(Manifest.permission.ACCESS_FINE_LOCATION)

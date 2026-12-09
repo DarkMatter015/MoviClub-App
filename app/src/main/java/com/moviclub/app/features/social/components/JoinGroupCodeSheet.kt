@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Bottom sheet modal para ingresso em grupo privado ou público via código de convite de 6 caracteres. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JoinGroupCodeSheet(

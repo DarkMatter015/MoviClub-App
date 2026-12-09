@@ -27,6 +27,7 @@ import com.moviclub.app.core.domain.model.SyncStatus
 import com.moviclub.app.core.domain.model.Workout
 import com.moviclub.app.core.theme.MoviClubTheme
 
+/** Item de histórico exibindo título/modalidade, data, métricas principais, pontos e status de sync. */
 @Composable
 fun WorkoutHistoryItem(
     workout: Workout,
@@ -60,6 +61,7 @@ fun WorkoutHistoryItem(
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
+                    // Prioriza descrição personalizada; usa nome da modalidade como fallback para treinos sem título.
                     text = workout.description?.takeIf { it.isNotBlank() } ?: workout.modality.displayName,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,

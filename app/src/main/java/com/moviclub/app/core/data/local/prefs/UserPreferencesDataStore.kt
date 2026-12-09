@@ -24,6 +24,18 @@ private val Context.userPreferencesDataStore: DataStore<Preferences> by preferen
     name = "moviclub_preferences"
 )
 
+/**
+ * Repositório de preferências leves baseado em Jetpack Preferences DataStore (`moviclub_preferences`).
+ *
+ * Centraliza quatro grupos de chaves:
+ * - **Âncora de sessão**: `active_uid`, usada pelos fluxos reativos do Room quando o SDK do
+ *   FirebaseAuth ainda está restaurando o estado ou em execuções offline.
+ * - **Preferências de aparelho/UX**: tema, sensibilidade de sensores, tela ativa, haptics e alertas.
+ * - **Marcadores de sincronização**: `last_social_sync_millis` e `last_workout_sync_millis`.
+ * - **Deduplicação de notificações**: `last_notified_chat_at`, `last_notified_friend_req_at` e
+ *   `seen_post_reactions_json`, compartilhados entre [SocialNotificationMonitor] (tempo real) e
+ *   [SocialNotificationsWorker] (polling periódico).
+ */
 @Singleton
 class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val context: Context
@@ -150,6 +162,12 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun getLastNotifiedChatAt(): Long =
         dataStore.data.first()[LAST_NOTIFIED_CHAT_AT] ?: 0L
 
+    /**
+     * Avança monotonicamente a marca d'água do último chat notificado.
+     *
+     * A guarda `timestampMillis > current` impede regressão por eventos fora de ordem entre
+     * o listener em tempo real e o worker periódico.
+     */
     suspend fun setLastNotifiedChatAt(timestampMillis: Long) {
         dataStore.edit { prefs ->
             val current = prefs[LAST_NOTIFIED_CHAT_AT] ?: 0L
@@ -162,6 +180,7 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun getLastNotifiedFriendReqAt(): Long =
         dataStore.data.first()[LAST_NOTIFIED_FRIEND_REQ_AT] ?: 0L
 
+    /** Avança monotonicamente a marca d'água de solicitações de amizade notificadas. */
     suspend fun setLastNotifiedFriendReqAt(timestampMillis: Long) {
         dataStore.edit { prefs ->
             val current = prefs[LAST_NOTIFIED_FRIEND_REQ_AT] ?: 0L
@@ -192,6 +211,10 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    /**
+     * Remove apenas chaves vinculadas à conta/sessão no logout, preservando preferências locais
+     * de dispositivo (tema, sensibilidade, tela ativa, haptics e horários de lembrete).
+     */
     suspend fun clearSessionData() {
         dataStore.edit { prefs ->
             prefs.remove(ACTIVE_UID)

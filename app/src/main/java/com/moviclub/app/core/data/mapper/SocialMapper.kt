@@ -30,8 +30,10 @@ import com.moviclub.app.core.util.DateTimeKeys
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** Instância `Json` tolerante a chaves desconhecidas para serializar badges e mapas de reações em Room. */
 private val socialJson = Json { ignoreUnknownKeys = true }
 
+/** Converte um [UserProfileDto] de amigo em entidade de cache local (`cached_friends`). */
 fun UserProfileDto.toCachedFriendEntity(
     fallbackUid: String,
     cachedAt: Long
@@ -140,6 +142,10 @@ fun MonthlyHistoryEntity.toDomain(): MonthlyHistoryRecord = MonthlyHistoryRecord
     finalGlobalRank = finalGlobalRank
 )
 
+/**
+ * Converte [CachedFriendEntity] em [FriendSummary], recalculando `effectiveStreak` e `trainedToday`
+ * dinamicamente em relação à data local atual (sem depender de atualização do cache).
+ */
 fun CachedFriendEntity.toDomain(
     lastMessagePreview: String?,
     lastMessageAtMillis: Long?
@@ -200,6 +206,10 @@ fun FeedPostDto.toCacheEntity(
     cachedAt = cachedAt
 )
 
+/**
+ * Converte [CachedFeedPostEntity] para [FeedPost], agregando o mapa `uid -> reactionName`
+ * em contagem por [FeedReactionType] e destacando a reação do usuário autenticado.
+ */
 fun CachedFeedPostEntity.toDomain(currentUid: String?): FeedPost {
     val badgeCodes = runCatching {
         socialJson.decodeFromString<List<String>>(badgesJson)

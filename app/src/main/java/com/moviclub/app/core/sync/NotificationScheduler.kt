@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Contrato para agendamento de lembretes diários locais e polling de notificações sociais. */
 interface NotificationScheduler {
     fun syncDailyReminderSchedule(
         streakReminderEnabled: Boolean,
@@ -37,6 +38,14 @@ interface NotificationScheduler {
     fun syncSocialNotificationsSchedule(enabled: Boolean) {}
 }
 
+/**
+ * Agendador baseado em WorkManager para notificações locais:
+ * - **Lembrete diário ([StreakReminderWorker])**: usa cadeia de `OneTimeWorkRequest` com
+ *   `initialDelay` exato até `hour:minute` (em vez de `PeriodicWorkRequest`, que sofre drift de
+ *   janela no Android), reagendando o dia seguinte ao término de cada execução.
+ * - **Alertas sociais ([SocialNotificationsWorker])**: usa `PeriodicWorkRequest` de 15 minutos
+ *   com `NetworkType.CONNECTED` como fallback de background para o [SocialNotificationMonitor].
+ */
 @Singleton
 class WorkManagerNotificationScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context

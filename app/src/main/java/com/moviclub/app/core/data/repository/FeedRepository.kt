@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Contrato para leitura, sincronização, publicação e reações no Feed social da comunidade.
+ */
 interface FeedRepository {
     fun observeFeed(filter: FeedFilter): Flow<List<FeedPost>>
     suspend fun refreshFeed(): Result<Unit>
@@ -65,6 +68,12 @@ class FeedRepositoryImpl @Inject constructor(
     private val dispatchers: DispatcherProvider
 ) : FeedRepository {
 
+    /**
+     * Observa os posts em cache local filtrados por [filter] (`ALL` ou `FRIENDS`).
+     *
+     * Combina os posts locais com a lista de amigos em cache para aplicar a regra de
+     * visibilidade (`PUBLIC`, próprio autor ou amigo) reativamente mesmo offline.
+     */
     override fun observeFeed(filter: FeedFilter): Flow<List<FeedPost>> =
         combine(
             socialCacheDao.observeFeedPosts(),
@@ -91,6 +100,13 @@ class FeedRepositoryImpl @Inject constructor(
                 .toList()
         }
 
+    /**
+     * Sincroniza o feed do Firestore para o cache Room.
+     *
+     * Executa duas buscas complementares: posts recentes globais (filtrados por visibilidade/amizade)
+     * e posts do círculo do usuário (`authorUid whereIn` em blocos de 30, respeitando o limite do Firestore),
+     * evitando que publicações de amigos fiquem ocultas caso caiam fora dos 60 mais recentes globais.
+     */
     override suspend fun refreshFeed(): Result<Unit> = withContext(dispatchers.io) {
         val currentUid = firebaseAuth.currentUser?.uid
             ?: return@withContext Result.failure(IllegalStateException("Usuário não autenticado."))
@@ -121,6 +137,7 @@ class FeedRepositoryImpl @Inject constructor(
             }
 
             val circleUids = (friendUids + currentUid).distinct()
+            // Chunking em blocos de 30 devido ao limite máximo da cláusula whereIn no Firestore.
             circleUids.chunked(WHERE_IN_LIMIT).forEach { chunk ->
                 val circleSnapshot = firestore.collection(POSTS_COLLECTION)
                     .whereIn("authorUid", chunk)
@@ -150,6 +167,12 @@ class FeedRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Publica um card de treino no Firestore e o persiste imediatamente no cache Room.
+     *
+     * Enriquece o post com dados atuais do perfil local (liga, streak efetivo) e calcula
+     * badges de conquista antes de gravar a legenda limitada e a foto opcional em Base64.
+     */
     override suspend fun createPost(
         workoutId: String,
         modality: Modality,
@@ -248,6 +271,12 @@ class FeedRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Alterna a reação única do usuário autenticado em [postId] (estilo WhatsApp).
+     *
+     * Roda em transação no Firestore atualizando `reactions[uid]` (remove se repetida,
+     * substitui se diferente) e reflete o mapa atualizado no registro em cache no Room.
+     */
     override suspend fun toggleReaction(
         postId: String,
         reaction: FeedReactionType
@@ -295,6 +324,7 @@ class FeedRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Busca os UIDs de amigos na subcoleção `users/{uid}/friends`, usando `doc.id` como fallback. */
     private suspend fun fetchFriendUids(uid: String): Set<String> {
         return runCatching {
             val snapshot = firestore.collection(USERS_COLLECTION)

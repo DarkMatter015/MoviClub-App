@@ -5,6 +5,19 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * Entidade Room que representa um treino no banco local (tabela `workouts`).
+ *
+ * Modela dois ciclos de vida distintos:
+ * - **Gravação (`status`)**: `RECORDING` / `PAUSED` (durante captura em foreground, permitindo
+ *   recuperação após crash) -> `COMPLETED` (após finalização em [WorkoutRepositoryImpl]).
+ * - **Sincronização (`sync_status`)**: `PENDING` -> `SYNCING` -> `SYNCED` ou `FAILED`.
+ *   Enquanto `sync_status != 'SYNCED'`, o usuário ainda pode editar descrição ou excluir o treino
+ *   localmente; após `SYNCED`, o registro torna-se imutável como no Firestore.
+ *
+ * Índices compostos em `(uid, started_at DESC)`, `sync_status`, `month_key` e `week_key`
+ * otimizam respectivamente o histórico, a fila do [SyncWorkoutWorker] e os cálculos de metas.
+ */
 @Entity(
     tableName = "workouts",
     indices = [

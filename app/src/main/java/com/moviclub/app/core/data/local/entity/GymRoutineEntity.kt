@@ -5,6 +5,12 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * Entidade Room para rotinas/fichas de academia criadas localmente pelo usuário (`gym_routines`).
+ *
+ * Os exercícios configurados são serializados em `exercises_json` e atualizados após cada
+ * sessão concluída de musculação ([WorkoutRepositoryImpl.finalizeCompletedWorkout]).
+ */
 @Entity(
     tableName = "gym_routines",
     indices = [Index(value = ["uid", "updated_at"])]

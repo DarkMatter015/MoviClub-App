@@ -29,6 +29,32 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Worker Hilt responsável por sincronizar treinos locais `COMPLETED` + `PENDING` para o Cloud Firestore.
+ *
+ * Pipeline em 3 estágios por treino ([syncSingleWorkout]):
+ * 1. **Estágio 1 — Transação principal idempotente** (`firestore.runTransaction`):
+ *    - Verifica primeiro se `workouts/{workoutId}` já existe no servidor (`alreadyExistedRemotely`).
+ *      Como documentos em `workouts` são imutáveis, essa checagem torna retries seguros sem
+ *      duplicar pontos após quedas entre o commit remoto e a confirmação local.
+ *    - Caso ainda não exista, lê `monthly_rankings/{monthKey}/entries/{uid}` e
+ *      `users/{uid}/monthly_history/{monthKey}`, incrementa pontos/contadores e grava na mesma
+ *      transação: `workouts/{id}`, `monthly_rankings`, `monthly_history` e `users/{uid}`.
+ * 2. **Estágio 2 — Fan-out resiliente para grupos** ([syncGroupRankingsBestEffort]):
+ *    - Atualiza `groups/{groupId}/rankings/{monthKey}/entries/{uid}` para os grupos em cache.
+ *    - Falhas isoladas não bloqueiam o treino principal; `PERMISSION_DENIED`/`NOT_FOUND` removem
+ *      o grupo obsoleto do [SocialCacheDao].
+ * 3. **Estágio 3 — Confirmação local**:
+ *    - Marca `syncStatus = SYNCED` e `syncedAt` no Room e atualiza `lastWorkoutSyncMillis` no DataStore.
+ *
+ * Política de erros e cancelamento:
+ * - [CancellationException] reverte o registro de `SYNCING` para `PENDING` sem incrementar `syncAttempts`.
+ * - Erros transitórios (`UNAVAILABLE`, `DEADLINE_EXCEEDED`, `ABORTED`, `RESOURCE_EXHAUSTED`,
+ *   `INTERNAL`, [FirebaseNetworkException] ou offline) retornam para `PENDING` e pedem `Result.retry()`
+ *   até [MAX_RETRY_ATTEMPTS] (= 5).
+ * - Erros permanentes (ex.: `PERMISSION_DENIED`, `INVALID_ARGUMENT`) ou esgotamento de tentativas
+ *   marcam `FAILED` com mensagem amigável em pt-BR para exibição e reenvio manual.
+ */
 @HiltWorker
 class SyncWorkoutWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -45,6 +71,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val currentUid = firebaseAuth.currentUser?.uid ?: return Result.success()
 
+        // Quando disparado manualmente pela UI, reabilita itens FAILED antes de consultar a fila.
         if (inputData.getBoolean(KEY_RETRY_FAILED, false)) {
             workoutDao.resetFailedWorkoutsToPending()
         }
@@ -77,6 +104,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
         uid: String
     ): SingleSyncOutcome {
         val nextAttempt = entity.syncAttempts + 1
+        // Transiciona PENDING -> SYNCING no Room antes de iniciar I/O remoto.
         workoutDao.updateSyncStatus(
             id = entity.id,
             status = SyncStatus.SYNCING.name,
@@ -110,10 +138,12 @@ class SyncWorkoutWorker @AssistedInject constructor(
         val historyRef = userRef.collection(MONTHLY_HISTORY_SUBCOLLECTION).document(monthKey)
 
         return try {
-            // Stage 1: Atomic & idempotent main Firestore transaction
+            // Estágio 1: Transação atômica e idempotente (workouts + monthly_rankings + monthly_history + users).
             val alreadyExistedRemotely = firestore.runTransaction { transaction ->
+                // Todas as leituras da transação devem preceder as escritas no SDK do Firestore.
                 val existingWorkoutSnap = transaction.get(workoutRef)
                 if (existingWorkoutSnap.exists()) {
+                    // Treino já commitado anteriormente: pula mutações para evitar contagem dupla.
                     return@runTransaction true
                 }
 
@@ -188,6 +218,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
                         "totalActiveMinutes" to localProfile.totalActiveMinutes,
                         "updatedAt" to nowTimestamp
                     )
+                    // Só atualiza pontos/liga do mês vigente se o treino pertencer ao mês atual (evita sobrescrever virada de mês).
                     if (monthKey == currentMonthKey) {
                         userUpdates["currentMonthKey"] = currentMonthKey
                         userUpdates["currentMonthPoints"] = newRankingPoints
@@ -199,7 +230,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
                 false
             }.await()
 
-            // Stage 2: Resilient best-effort group ranking updates
+            // Estágio 2: Fan-out best-effort para rankings dos grupos em cache (somente na primeira criação).
             if (!alreadyExistedRemotely) {
                 syncGroupRankingsBestEffort(
                     uid = uid,
@@ -213,7 +244,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
                 )
             }
 
-            // Stage 3: Confirm locally in Room + DataStore
+            // Estágio 3: Confirmação definitiva no Room (SYNCED) e atualização do marcador no DataStore.
             val confirmedMillis = System.currentTimeMillis()
             workoutDao.updateSyncStatus(
                 id = entity.id,
@@ -225,6 +256,7 @@ class SyncWorkoutWorker @AssistedInject constructor(
             preferencesDataStore.setLastWorkoutSyncMillis(confirmedMillis)
             SingleSyncOutcome.SUCCESS
         } catch (e: CancellationException) {
+            // Cancelamento pelo sistema/WorkManager restaura PENDING sem queimar tentativa de retry.
             workoutDao.updateSyncStatus(
                 id = entity.id,
                 status = SyncStatus.PENDING.name,
@@ -288,17 +320,22 @@ class SyncWorkoutWorker @AssistedInject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FirebaseFirestoreException) {
+                // Grupo apagado ou usuário removido: limpa cache local obsoleto para não tentar novamente.
                 if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
                     e.code == FirebaseFirestoreException.Code.NOT_FOUND
                 ) {
                     socialCacheDao.deleteGroupById(groupId)
                 }
             } catch (_: Exception) {
-                // Best-effort: isolated per-group failure must never block the main workout sync.
+                // Best-effort: falha isolada em um grupo nunca invalida a sincronização principal do treino.
             }
         }
     }
 
+    /**
+     * Classifica a falha em transitória (retorna `PENDING` + `Result.retry()` até [MAX_RETRY_ATTEMPTS])
+     * ou permanente (marca `FAILED` aguardando reenvio manual via `enqueueImmediateWorkoutSync`).
+     */
     private suspend fun handleSyncError(
         entity: WorkoutEntity,
         attempt: Int,

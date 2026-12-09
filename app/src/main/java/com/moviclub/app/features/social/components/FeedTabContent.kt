@@ -30,6 +30,10 @@ import com.moviclub.app.core.domain.model.FeedFilter
 import com.moviclub.app.core.domain.model.FeedPost
 import com.moviclub.app.core.domain.model.FeedReactionType
 
+/**
+ * Conteúdo da aba Feed com pull-to-refresh, filtros (`ALL`/`FRIENDS`), botão de nova postagem
+ * e lista paginada localmente dos cards de treino.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedTabContent(

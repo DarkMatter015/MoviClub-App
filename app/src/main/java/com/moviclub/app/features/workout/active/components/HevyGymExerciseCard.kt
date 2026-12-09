@@ -65,6 +65,12 @@ import com.moviclub.app.core.theme.MoviClubTheme
 import com.moviclub.app.features.workout.components.formatCompactWeight
 import com.moviclub.app.features.workout.routine.ExerciseThumbnail
 
+/**
+ * Card expansível estilo Hevy para registro de séries durante o treino de academia.
+ *
+ * Exibe cabeçalho com miniatura, progresso de séries concluídas, tabela editável de
+ * `SÉRIE | ANTERIOR | KG | REPS | ✓` e ações para adicionar ou remover séries.
+ */
 @Composable
 fun HevyGymExerciseCard(
     exercise: CompletedGymExercise,
@@ -286,6 +292,7 @@ private fun GymSetRow(
     onToggleComplete: () -> Unit,
     onRemoveSet: () -> Unit
 ) {
+    // Estado local de texto evita cursor pulando/perda de separador decimal durante digitação em tempo real.
     var weightText by remember(exerciseId, set.setNumber) {
         mutableStateOf(if (set.weightKg > 0.0) formatCompactWeight(set.weightKg) else "")
     }
@@ -293,6 +300,7 @@ private fun GymSetRow(
         mutableStateOf(if (set.reps > 0) set.reps.toString() else "")
     }
 
+    // Sincroniza alterações externas preservando separador decimal recém-digitado ("60." ou "60,").
     LaunchedEffect(set.weightKg) {
         val parsed = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
         val hasTrailingSeparator = weightText.endsWith('.') || weightText.endsWith(',')
@@ -462,6 +470,7 @@ private fun CompactSetInput(
     }
 }
 
+/** Mantém apenas dígitos e no máximo um separador decimal (`.` ou `,`), limitado a 6 caracteres. */
 private fun sanitizeWeight(raw: String): String {
     val builder = StringBuilder()
     var hasDecimal = false
