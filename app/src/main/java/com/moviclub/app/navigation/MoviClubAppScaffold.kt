@@ -47,10 +47,29 @@ fun MoviClubAppScaffold(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(BottomNavItem.HOME.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                val liveBaseRoute = navController.currentDestination?.route?.substringBefore("?")
+                                if (liveBaseRoute == item.route) return@NavigationBarItem
+
+                                if (item == BottomNavItem.HOME) {
+                                    val popped = navController.popBackStack(
+                                        route = BottomNavItem.HOME.route,
+                                        inclusive = false
+                                    )
+                                    if (!popped) {
+                                        navController.navigate(BottomNavItem.HOME.route) {
+                                            popUpTo(0) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                } else {
+                                    navController.navigate(item.route) {
+                                        popUpTo(BottomNavItem.HOME.route) {
+                                            inclusive = false
+                                            saveState = false
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = false
+                                    }
                                 }
                             },
                             icon = {

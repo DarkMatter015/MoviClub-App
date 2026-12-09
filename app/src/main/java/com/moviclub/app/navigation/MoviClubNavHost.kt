@@ -106,15 +106,23 @@ fun MoviClubApp(
 
             SocialNotificationNavTarget.Feed -> {
                 navController.navigate("social?tab=feed") {
-                    popUpTo(BottomNavItem.HOME.route) { saveState = false }
-                    launchSingleTop = true
+                    popUpTo(BottomNavItem.HOME.route) {
+                        inclusive = false
+                        saveState = false
+                    }
+                    launchSingleTop = false
+                    restoreState = false
                 }
             }
 
             SocialNotificationNavTarget.Friends -> {
                 navController.navigate("social?tab=friends") {
-                    popUpTo(BottomNavItem.HOME.route) { saveState = false }
-                    launchSingleTop = true
+                    popUpTo(BottomNavItem.HOME.route) {
+                        inclusive = false
+                        saveState = false
+                    }
+                    launchSingleTop = false
+                    restoreState = false
                 }
             }
         }
@@ -139,6 +147,17 @@ fun MoviClubApp(
         navController.navigate(OnboardingRoute) {
             popUpTo(0) { inclusive = true }
             launchSingleTop = true
+        }
+    }
+
+    val navigateToTopLevelTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(BottomNavItem.HOME.route) {
+                inclusive = false
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
         }
     }
 
@@ -182,15 +201,9 @@ fun MoviClubApp(
                 onStartWorkout = { modality ->
                     navController.navigate(WorkoutActiveRoute(modality = modality.name))
                 },
-                onOpenTraining = {
-                    navController.navigate(BottomNavItem.TRAINING.route) {
-                        popUpTo(BottomNavItem.HOME.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                onOpenSocialRankings = { navController.navigate("social?tab=rankings") },
-                onOpenSocialFriends = { navController.navigate("social?tab=friends") },
+                onOpenTraining = { navigateToTopLevelTab(BottomNavItem.TRAINING.route) },
+                onOpenSocialRankings = { navigateToTopLevelTab("social?tab=rankings") },
+                onOpenSocialFriends = { navigateToTopLevelTab("social?tab=friends") },
                 onOpenWorkoutDetail = { workoutId ->
                     navController.navigate(WorkoutDetailRoute(workoutId = workoutId))
                 }

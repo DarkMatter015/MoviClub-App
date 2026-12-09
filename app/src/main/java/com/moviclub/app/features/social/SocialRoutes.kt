@@ -35,6 +35,7 @@ import com.moviclub.app.features.social.post.CreatePostAction
 import com.moviclub.app.features.social.post.CreatePostEffect
 import com.moviclub.app.features.social.post.CreatePostView
 import com.moviclub.app.features.social.post.CreatePostViewModel
+import com.moviclub.app.navigation.BottomNavItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +96,12 @@ fun NavGraphBuilder.socialGraph(navController: NavHostController) {
                 val poppedToSocial = navController.popBackStack(SOCIAL_ROUTE_PATTERN, inclusive = false)
                 if (!poppedToSocial) {
                     navController.navigate("social?tab=feed") {
+                        popUpTo(BottomNavItem.HOME.route) {
+                            inclusive = false
+                            saveState = false
+                        }
                         launchSingleTop = true
+                        restoreState = false
                     }
                 }
             },

@@ -42,7 +42,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -54,6 +53,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +78,12 @@ fun GymRoutineEditorView(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 84.dp)
+            )
+        },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -100,16 +106,112 @@ fun GymRoutineEditorView(
                     containerColor = MaterialTheme.colorScheme.background
                 )
             )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item(key = "routine_details") {
+                        RoutineDetailsCard(
+                            name = uiState.name,
+                            notes = uiState.notes,
+                            nameError = uiState.nameError,
+                            onNameChange = { onAction(GymRoutineEditorAction.UpdateName(it)) },
+                            onNotesChange = { onAction(GymRoutineEditorAction.UpdateNotes(it)) }
+                        )
+                    }
+
+                    item(key = "exercises_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Exercícios (${uiState.exercises.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedButton(
+                                onClick = { onAction(GymRoutineEditorAction.OpenExercisePicker) },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "Adicionar Exercício",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    if (uiState.exercises.isEmpty()) {
+                        item(key = "exercises_empty") {
+                            EmptyRoutineExercisesCard(
+                                onAddExercise = { onAction(GymRoutineEditorAction.OpenExercisePicker) }
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = uiState.exercises,
+                            key = { index, item -> "${item.exerciseId}_$index" }
+                        ) { index, item ->
+                            RoutineExerciseEditorCard(
+                                exercise = item,
+                                onIncrementSets = { onAction(GymRoutineEditorAction.IncrementSets(index)) },
+                                onDecrementSets = { onAction(GymRoutineEditorAction.DecrementSets(index)) },
+                                onRepsChange = { reps ->
+                                    onAction(GymRoutineEditorAction.UpdateTargetReps(index, reps))
+                                },
+                                onWeightChange = { weight ->
+                                    onAction(GymRoutineEditorAction.UpdateTargetWeightKg(index, weight))
+                                },
+                                onRemove = { onAction(GymRoutineEditorAction.RemoveExercise(index)) }
+                            )
+                        }
+                    }
+                }
+
+                val backgroundColor = MaterialTheme.colorScheme.background
+                val fadeBrush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.34f to backgroundColor.copy(alpha = 0.88f),
+                    0.68f to backgroundColor.copy(alpha = 0.98f),
+                    1.0f to backgroundColor
+                )
                 Box(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .background(fadeBrush)
+                        .padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 14.dp)
                 ) {
                     Button(
                         onClick = { onAction(GymRoutineEditorAction.SaveRoutine) },
@@ -133,93 +235,6 @@ fun GymRoutineEditorView(
                             text = "Salvar Ficha",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.secondary)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item(key = "routine_details") {
-                    RoutineDetailsCard(
-                        name = uiState.name,
-                        notes = uiState.notes,
-                        nameError = uiState.nameError,
-                        onNameChange = { onAction(GymRoutineEditorAction.UpdateName(it)) },
-                        onNotesChange = { onAction(GymRoutineEditorAction.UpdateNotes(it)) }
-                    )
-                }
-
-                item(key = "exercises_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Exercícios (${uiState.exercises.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(
-                            onClick = { onAction(GymRoutineEditorAction.OpenExercisePicker) },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Adicionar Exercício",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                if (uiState.exercises.isEmpty()) {
-                    item(key = "exercises_empty") {
-                        EmptyRoutineExercisesCard(
-                            onAddExercise = { onAction(GymRoutineEditorAction.OpenExercisePicker) }
-                        )
-                    }
-                } else {
-                    itemsIndexed(
-                        items = uiState.exercises,
-                        key = { index, item -> "${item.exerciseId}_$index" }
-                    ) { index, item ->
-                        RoutineExerciseEditorCard(
-                            exercise = item,
-                            onIncrementSets = { onAction(GymRoutineEditorAction.IncrementSets(index)) },
-                            onDecrementSets = { onAction(GymRoutineEditorAction.DecrementSets(index)) },
-                            onRepsChange = { reps ->
-                                onAction(GymRoutineEditorAction.UpdateTargetReps(index, reps))
-                            },
-                            onWeightChange = { weight ->
-                                onAction(GymRoutineEditorAction.UpdateTargetWeightKg(index, weight))
-                            },
-                            onRemove = { onAction(GymRoutineEditorAction.RemoveExercise(index)) }
                         )
                     }
                 }

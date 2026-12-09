@@ -1,6 +1,7 @@
 package com.moviclub.app.features.workout.summary
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -75,15 +78,11 @@ fun WorkoutSummaryView(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            if (uiState.workout != null) {
-                SummaryBottomActions(
-                    isSubmitting = uiState.isSubmitting,
-                    onShareToFeed = { onAction(WorkoutSummaryAction.ShareToFeed) },
-                    onDone = { onAction(WorkoutSummaryAction.ConfirmDone) }
-                )
-            }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (uiState.workout != null) Modifier.padding(bottom = 148.dp) else Modifier
+            )
         }
     ) { innerPadding ->
         when {
@@ -126,48 +125,60 @@ fun WorkoutSummaryView(
 
             else -> {
                 val workout = uiState.workout
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    AchievementHeroCard(workout = workout)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 168.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        AchievementHeroCard(workout = workout)
 
-                    SyncReadinessBanner(isOnline = uiState.isOnline)
+                        SyncReadinessBanner(isOnline = uiState.isOnline)
 
-                    SummaryMetricsGrid(workout = workout)
+                        SummaryMetricsGrid(workout = workout)
 
-                    if (workout.modality.usesLocation && uiState.routePoints.isNotEmpty()) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                        ) {
-                            OsmRouteMapView(
-                                routePoints = uiState.routePoints,
-                                currentLocation = uiState.routePoints.lastOrNull(),
-                                followCurrentLocation = false,
-                                showStartAndEndMarkers = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(210.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                            )
+                        if (workout.modality.usesLocation && uiState.routePoints.isNotEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                OsmRouteMapView(
+                                    routePoints = uiState.routePoints,
+                                    currentLocation = uiState.routePoints.lastOrNull(),
+                                    followCurrentLocation = false,
+                                    showStartAndEndMarkers = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(210.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                )
+                            }
                         }
+
+                        if (workout.modality == Modality.GYM && workout.gymExercises.isNotEmpty()) {
+                            CompletedGymExercisesSection(exercises = workout.gymExercises)
+                        }
+
+                        DescriptionCard(
+                            description = uiState.description,
+                            onDescriptionChange = { onAction(WorkoutSummaryAction.UpdateDescription(it)) }
+                        )
                     }
 
-                    if (workout.modality == Modality.GYM && workout.gymExercises.isNotEmpty()) {
-                        CompletedGymExercisesSection(exercises = workout.gymExercises)
-                    }
-
-                    DescriptionCard(
-                        description = uiState.description,
-                        onDescriptionChange = { onAction(WorkoutSummaryAction.UpdateDescription(it)) }
+                    SummaryBottomActions(
+                        isSubmitting = uiState.isSubmitting,
+                        onShareToFeed = { onAction(WorkoutSummaryAction.ShareToFeed) },
+                        onDone = { onAction(WorkoutSummaryAction.ConfirmDone) },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -469,16 +480,24 @@ private fun DescriptionCard(
 private fun SummaryBottomActions(
     isSubmitting: Boolean,
     onShareToFeed: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val fadeBrush = Brush.verticalGradient(
+        0.0f to Color.Transparent,
+        0.34f to backgroundColor.copy(alpha = 0.88f),
+        0.68f to backgroundColor.copy(alpha = 0.98f),
+        1.0f to backgroundColor
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(fadeBrush)
+            .padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 14.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
@@ -507,6 +526,7 @@ private fun SummaryBottomActions(
                 shape = CircleShape,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                 colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.primary
                 )
             ) {

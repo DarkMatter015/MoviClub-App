@@ -5,7 +5,7 @@
 O app segue o modelo **offline-first**: todo treino é gravado localmente e sincronizado com o Firebase quando há conexão.
 
 > [!NOTE]
-> Projeto acadêmico desenvolvido em equipe. Versão atual: **v1.0.1** (`versionCode 2`).
+> Projeto acadêmico desenvolvido em equipe. Versão atual: **v1.0.2** (`versionCode 3`).
 
 ---
 
