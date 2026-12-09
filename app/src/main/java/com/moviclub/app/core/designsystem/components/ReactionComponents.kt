@@ -31,6 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -92,16 +98,17 @@ fun WhatsAppReactionPopup(
             else -> 0.5f
         }
 
-        // Outer padding reserves room inside the Popup window so rounded shadows never clip at corners
+        // Outer padding reserves generous room inside the Popup window for the Canvas-drawn shadow
         Box(
             modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                     this.alpha = alpha
                     transformOrigin = TransformOrigin(pivotX, 1f)
                     clip = false
+                    compositingStrategy = CompositingStrategy.Offscreen
                 }
         ) {
             WhatsAppReactionBarContent(
@@ -122,13 +129,30 @@ private fun WhatsAppReactionBarContent(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val shadowBaseColor = Color.Black
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.drawBehind {
+            val radius = size.height / 2f
+            val layers = listOf(
+                Triple(8.dp.toPx(), 4.dp.toPx(), 0.05f),
+                Triple(5.dp.toPx(), 2.5.dp.toPx(), 0.07f),
+                Triple(3.dp.toPx(), 1.5.dp.toPx(), 0.09f),
+                Triple(1.dp.toPx(), 0.5.dp.toPx(), 0.08f)
+            )
+            layers.forEach { (spread, offsetY, layerAlpha) ->
+                drawRoundRect(
+                    color = shadowBaseColor.copy(alpha = layerAlpha),
+                    topLeft = Offset(-spread / 2f, offsetY - spread / 4f),
+                    size = Size(size.width + spread, size.height + spread * 0.75f),
+                    cornerRadius = CornerRadius(radius + spread / 2f, radius + spread / 2f)
+                )
+            }
+        },
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(

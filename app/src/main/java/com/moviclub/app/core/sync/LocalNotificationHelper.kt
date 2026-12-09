@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -229,6 +230,23 @@ class LocalNotificationHelper @Inject constructor(
 
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
+
+    fun canPostPromotedLiveUpdates(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return runCatching { manager.canPostPromotedNotifications() }.getOrDefault(false)
+    }
+
+    fun createLiveUpdatesSettingsIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            return Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        }
+        return Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
     }
 

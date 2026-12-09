@@ -1,9 +1,11 @@
 package com.moviclub.app.features.profile
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -124,7 +126,22 @@ fun ProfileRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var pendingNotificationAction by remember { mutableStateOf<ProfileAction?>(null) }
+    val supportsLiveUpdates = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+    var isLiveUpdatesEnabled by remember {
+        mutableStateOf(context.canPostPromotedLiveUpdates())
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isLiveUpdatesEnabled = context.canPostPromotedLiveUpdates()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -159,6 +176,7 @@ fun ProfileRoute(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ((action is ProfileAction.ToggleStreakReminder && action.enabled) ||
                     (action is ProfileAction.ToggleRankingAlerts && action.enabled) ||
+                    (action is ProfileAction.ToggleSocialAlerts && action.enabled) ||
                     action is ProfileAction.ConfirmReminderTime) &&
                 !context.isPermissionGranted(Manifest.permission.POST_NOTIFICATIONS)
 
@@ -174,6 +192,9 @@ fun ProfileRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onAction = handleAction,
+        showLiveUpdatesOption = supportsLiveUpdates,
+        isLiveUpdatesEnabled = isLiveUpdatesEnabled,
+        onOpenLiveUpdatesSettings = { context.openLiveUpdatesSettings() },
         modifier = modifier
     )
 }
@@ -336,3 +357,38 @@ private fun SyncQueueScreenRoute(
 
 private fun Context.isPermissionGranted(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun Context.canPostPromotedLiveUpdates(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
+    val manager = getSystemService(NotificationManager::class.java) ?: return false
+    return runCatching { manager.canPostPromotedNotifications() }.getOrDefault(false)
+}
+
+private fun Context.openLiveUpdatesSettings() {
+    val liveIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+    } else {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+    }
+    runCatching { startActivity(liveIntent) }.onFailure {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            )
+        }.onFailure {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                    }
+                )
+            }
+        }
+    }
+}

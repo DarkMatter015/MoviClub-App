@@ -68,7 +68,10 @@ fun ProfileView(
     uiState: ProfileUiState,
     snackbarHostState: SnackbarHostState,
     onAction: (ProfileAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLiveUpdatesOption: Boolean = false,
+    isLiveUpdatesEnabled: Boolean = false,
+    onOpenLiveUpdatesSettings: () -> Unit = {}
 ) {
     if (uiState.showSignOutDialog) {
         SignOutConfirmationDialog(
@@ -232,6 +235,23 @@ fun ProfileView(
                                 onAction(ProfileAction.ToggleSocialAlerts(enabled))
                             }
                         )
+
+                        if (showLiveUpdatesOption) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            ProfileOption(
+                                title = "Notificações ao vivo (Now Bar)",
+                                subtitle = if (isLiveUpdatesEnabled) {
+                                    "Ativo na barra de status e tela de bloqueio"
+                                } else {
+                                    "Toque para permitir cronômetro na Now Bar"
+                                },
+                                leadingIcon = Icons.Outlined.NotificationsActive,
+                                onClick = onOpenLiveUpdatesSettings
+                            )
+                        }
                     }
                 }
 
